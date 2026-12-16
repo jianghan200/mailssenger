@@ -621,3 +621,30 @@ flowchart LR
 ---
 
 *完。*
+
+---
+
+## 7. 2.0.0 实现结果与范围对照（2026-12-16 追加）
+
+> 本节是对第 4.4/5 节初始计划的实现后复盘；前文保持分析时的原始视角，不追改历史结论。实际验收证据见 [VERIFICATION.md](VERIFICATION.md)，最终用户文档见 [README.md](../README.md)。
+
+**已交付**：
+
+- 构建现代化：Gradle 8.13/AGP 8.13、JDK 17、AndroidX、JavaMail for Android、WorkManager、Robolectric 测试；旧 jar/SDK/源码模块/生成物删除。
+- 账号与安全：单账号预设 + 手动 IMAP/SMTP，IMAP 与 SMTP 双重校验，Keystore AES-256-GCM 密码，退出清理；旧硬编码凭据未带入工作树。
+- 邮件引擎：INBOX + Sent 同步（50/30 封），先元数据后正文；未读保持（`peek`）；UIDVALIDITY 记录/校验；Sent APPEND + Message-ID 去重；删除/tombstone；附件按需下载。
+- 使用体验：按联系人聚合聊天式线程；邮件详情安全渲染（无 WebView/JS，链接确认）；新邮件/回复/全部回复/转发（Reply-To、线程头）；SAF 多附件；联系人与拼音；本地搜索；通知渠道、权限拒绝回退、通知点击直达邮件。
+- 双语：英文 + 简体中文（`zh-rCN`）完整资源；截图见 `docs/screenshots/` 与 `docs/screenshots/zh/`。
+- 测试：32 个（18→32）覆盖单元、GreenMail IMAP/SMTP 集成、Robolectric SQLite/Repository；模拟器 API 27 端到端记录见验证文档。
+
+**相对第 4.4/5 节计划的明确偏差（有意延后，不是声称已完成）**：
+
+- 草稿自动保存/恢复/删除未实现（`SendMailActivity` 离开即丢失未发送内容；README/ROADMAP 已写明）。
+- 设置中没有应用内语言切换（当前跟随系统）和同步频率选项（后台固定 15 分钟）；“语言支持”通过系统语言 + 双语资源满足。
+- 会话按联系人聚合，未按 `References`/主题自动分线程（计划中的“按邮件头归并”是理想方案，最终选择了更简单可靠的聊天模型）。
+- 只验证 API 27 模拟器；没有完成计划中的 API 23/26/33/35 测试矩阵、TLS 公共服务器测试、真实 Gmail/QQ/163/Outlook/Bham 账号验证、Robolectric UI/WorkManager 测试与 1 条自动化 UI 冒烟测试（UI 仅手工验证；WorkManager 在模拟器日志中验证）。
+- 转发不自动带原附件；草稿箱/Outbox 重试未实现；`Mark all read` 等小功能未做。
+- 第 16 项要求列出的 `SyncStateDao`/CoroutineWorker/本地草稿表等设计未按原文实现：最终用 SQLiteOpenHelper + 原生 Worker + JavaMail 同步实现，测试覆盖等价核心路径。
+- 旧版登录界面/错误提示/部分旧布局的完全像素级保留不是目标；保留了品牌色（珊瑚色 ActionBar）、头像、气泡与原图标/欢迎页。
+
+**未改变的排除项**：OAuth2、多账号、POP3/Exchange/日历、自建后端、IMAP IDLE/推送、远程资料 API、统计/崩溃 SDK、云端草稿、文件夹管理、富文本编辑等，均按计划第一版不做。
