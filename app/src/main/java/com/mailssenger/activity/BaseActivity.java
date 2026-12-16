@@ -1,105 +1,89 @@
 package com.mailssenger.activity;
 
-import java.util.LinkedList;
-
 import android.content.Intent;
-import android.media.MediaPlayer;
 import android.os.Bundle;
+import android.provider.Settings;
+import android.view.MenuItem;
+import android.view.View;
+
 import androidx.appcompat.app.AppCompatActivity;
 
-import com.google.gson.Gson;
 import com.mailssenger.CommonApplication;
-import com.mailssenger.db.MsgDB;
-import com.mailssenger.db.ConvDB;
-import com.mailssenger.db.UserDB;
-import com.mailssenger.model.ConvModel;
-import com.mailssenger.service.MainService;
-import com.mailssenger.util.SharedPreferencesUtil;
-import com.umeng.analytics.MobclickAgent;
-import com.umeng.update.UmengDialogButtonListener;
-import com.umeng.update.UmengUpdateAgent;
-import com.umeng.update.UpdateStatus;
+import com.mailssenger.R;
+import com.mailssenger.core.Prefs;
+import com.mailssenger.data.MailRepository;
+import com.mailssenger.util.NetUtil;
 
-/*
- * Base activity, actually is only for debugging,
- * show the menu and then can call the function we want
+/**
+ * Shared plumbing for screens: repository access, an offline banner when the
+ * layout includes one, and a standard Up button. There is no analytics, update
+ * SDK or always-on background service here anymore - those were removed with
+ * the dead 2014 services.
  */
-public class BaseActivity extends AppCompatActivity {
+public abstract class BaseActivity extends AppCompatActivity {
 
-	public BaseActivity context = null;
-	
-	//初始化工具
-	protected CommonApplication mApplication;
-	protected SharedPreferencesUtil mSpUtil;
-	
-	protected UserDB mUserDB;
-	protected ConvDB mConvDB;
-	protected MsgDB mMsgDB;
-	
-	protected MediaPlayer mMediaPlayer;
-	protected Gson mGson;
+    protected CommonApplication app;
+    protected MailRepository repository;
+    protected Prefs prefs;
 
-	@Override
-	protected void onCreate(Bundle savedInstanceState) {
-		
-		super.onCreate(savedInstanceState);
-		context = this;
-		
-		//put the activity into activity manager
-		CommonApplication.activityManager.putActivity(this);
-		
-		//Set the home button as clickable
-		getSupportActionBar().setHomeButtonEnabled(true);
-		getSupportActionBar().setDisplayHomeAsUpEnabled(true);
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        app = CommonApplication.getInstance();
+        repository = app.getRepository();
+        prefs = repository.getPrefs();
+    }
 
-		// Start the main service for task
-		Intent it = new Intent();
-		it.setClass(this, MainService.class);
-		startService(it);
-		
-		//初始化各工具
-		mApplication = CommonApplication.getInstance();
-		mSpUtil = mApplication.getSpUtil();
-		mGson = mApplication.getGson();
-		mUserDB = mApplication.getUserDB();
-		mMsgDB = mApplication.getMsgDB();
-		mConvDB = mApplication.getConvDB();
-				
-		//友盟强制升级
-		UmengUpdateAgent.update(this);
-		UmengUpdateAgent.setUpdateOnlyWifi(false);
-		UmengUpdateAgent.setDialogListener(new UmengDialogButtonListener() {
-		    @Override
-		    public void onClick(int status) {
-		        switch (status) {
-		        case UpdateStatus.Update:
-		            break;
-		        default:
-		            //close the app
-		        	context.finish();
-		        }
-		    }
-		});
-		
-	}
+    @Override
+    protected void onResume() {
+        super.onResume();
+        updateNetworkBanner();
+    }
 
-	@Override
-	protected void onDestroy() {
-		super.onDestroy();
-		// remove activoty from the activity manager
-		CommonApplication.activityManager.removeActivity(this);
-	}
+    /** Layouts that include {@code network_status_bar} show it only when offline. */
+    protected void updateNetworkBanner() {
+        View banner = findViewById(R.id.net_status_bar_top);
+        if (banner == null) {
+            return;
+        }
+        boolean connected = NetUtil.isNetConnected(this);
+        banner.setVisibility(connected ? View.GONE : View.VISIBLE);
+        if (!connected) {
+            banner.setOnClickListener(v -> {
+                try {
+                    startActivity(new Intent(Settings.ACTION_WIRELESS_SETTINGS));
+                } catch (Exception ignored) {
+                    // Some OEM builds do not expose the settings screen.
+                }
+            });
+        }
+    }
 
-	@Override
-	public void onResume() {
-		super.onResume();
-		MobclickAgent.onResume(this);
-	}
+    protected void setupBackNavigation() {
+        if (getSupportActionBar() != null) {
+            getSupportActionBar().setDisplayHomeAsUpEnabled(true);
+            getSupportActionBar().setHomeButtonEnabled(true);
+        }
+    }
 
-	@Override
-	public void onPause() {
-		super.onPause();
-		MobclickAgent.onPause(this);
-	}
+    /** If the account disappeared (logout from another task), go back to login. */
+    protected boolean requireLoginOrFinish() {
+        if (repository.isLoggedIn()) {
+            return true;
+        }
+        Intent intent = new Intent(this, LoginActivity.class);
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+        startActivity(intent);
+        finish();
+        return false;
+    }
 
+    @Override
+    public boolean onOptionsItemSelected(MenuItem item) {
+        if (item.getItemId() == android.R.id.home) {
+            onBackPressed();
+            return true;
+        }
+        return super.onOptionsItemSelected(item);
+    }
 }

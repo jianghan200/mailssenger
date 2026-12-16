@@ -1,76 +1,50 @@
 package com.mailssenger.activity;
 
-import android.media.MediaPlayer;
+import android.content.Context;
+import android.content.Intent;
 import android.os.Bundle;
-import android.view.View;
 import android.widget.ImageView;
 import android.widget.TextView;
 
-import com.google.gson.Gson;
-import com.mailssenger.CommonApplication;
 import com.mailssenger.R;
-import com.mailssenger.db.MsgDB;
-import com.mailssenger.db.ConvDB;
-import com.mailssenger.db.UserDB;
-import com.mailssenger.model.MailModel;
-import com.mailssenger.model.UserModel;
-import com.mailssenger.util.KenBurnsView;
-import com.mailssenger.util.SharedPreferencesUtil;
+import com.mailssenger.model.ContactModel;
+import com.mailssenger.util.AvatarUtil;
 
+import java.util.Locale;
+
+/** Simple contact profile reached by tapping an incoming avatar in a chat. */
 public class UserInfoActivity extends BaseActivity {
 
-    private static final String TAG = "UserInfoActionBarActivity";
+    public static final String EXTRA_EMAIL = "email";
 
-    private KenBurnsView mHeaderPicture;
-    private ImageView mHeaderLogo;
-    private View mHeader;
-
-    private TextView mHeaderInfo; 
-    
-    //
-    String hisEmail;
-    UserModel hisUserModel ;
-    
-	//初始化工具
-	private CommonApplication mApplication;
-	private SharedPreferencesUtil mSpUtil;
-	private UserDB mUserDB;
-	private ConvDB mConvDB;
-	private MsgDB mMsgDB;
-	private MediaPlayer mMediaPlayer;
-	private Gson mGson;
+    public static void start(Context context, String email) {
+        Intent intent = new Intent(context, UserInfoActivity.class);
+        intent.putExtra(EXTRA_EMAIL, email);
+        context.startActivity(intent);
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        
-        //初始化各工具
-  		mApplication = CommonApplication.getInstance();
-  		mSpUtil = mApplication.getSpUtil();
-  		mGson = mApplication.getGson();
-  		mUserDB = mApplication.getUserDB();
-  		mMsgDB = mApplication.getMsgDB();
-  		mConvDB = mApplication.getConvDB();
-  		
-		//bundle, get data from caller
-		Bundle bundle = getIntent().getExtras();
-		if (bundle != null) {
-			hisEmail = bundle.getString("hisEmail");
-			hisUserModel = mUserDB.getById(hisEmail);
-		}
-
         setContentView(R.layout.user_info);
+        setupBackNavigation();
+        setTitle(R.string.user_info_title);
 
-        mHeader = findViewById(R.id.header);
-        mHeaderPicture = (KenBurnsView) findViewById(R.id.header_picture);
-        mHeaderPicture.setResourceIds(R.drawable.picture0, R.drawable.picture1);
-        mHeaderLogo = (ImageView) findViewById(R.id.header_logo);
-        
-		mHeaderInfo = (TextView)findViewById(R.id.header_info);
-		mHeaderInfo.setText(hisUserModel.getEmail());
-		mHeaderLogo.setImageResource(CommonApplication.heads[hisEmail.charAt(1)%18]);//头像设置
-//		mHeaderLogo.setImageDrawable(drawable)
+        String email = getIntent().getStringExtra(EXTRA_EMAIL);
+        if (email == null || email.trim().isEmpty()) {
+            finish();
+            return;
+        }
+        email = email.trim().toLowerCase(Locale.ROOT);
+        ContactModel contact = repository.getContact(email);
+        final String displayName = contact != null ? contact.getDisplayName() : email;
 
+        ImageView avatar = findViewById(R.id.user_info_avatar);
+        avatar.setImageResource(AvatarUtil.avatarFor(email));
+        ((TextView) findViewById(R.id.user_info_name)).setText(displayName);
+        ((TextView) findViewById(R.id.user_info_email)).setText(email);
+        final String finalEmail = email;
+        findViewById(R.id.user_info_chat).setOnClickListener(
+                v -> ChatActivity.start(this, finalEmail, displayName));
     }
-
 }

@@ -29,7 +29,6 @@
         <item name="android:actionModeBackground">@drawable/cab_background_top_mailssenger</item>
         <item name="android:actionModeSplitBackground">@drawable/cab_background_bottom_mailssenger</item>
         <item name="android:actionModeCloseButtonStyle">@style/ActionButton.CloseMode.Mailssenger</item>
-        <item name="homeAsUpIndicator">@drawable/actionbar_indicator</item>
                 <!-- Light.DarkActionBar specific -->
         <item name="android:actionBarWidgetTheme">@style/Theme.Mailssenger.Widget</item>
 

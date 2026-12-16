@@ -1,189 +1,272 @@
 <?xml version="1.0" encoding="utf-8"?>
-<RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="wrap_content"
-    android:layout_height="wrap_content"
-    android:background="@color/background_color" >
-    
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/background_color"
+    android:orientation="vertical">
+
     <include layout="@layout/network_status_bar" />
 
-
-    <LinearLayout
-        android:id="@+id/layout_login"
-        android:layout_width="fill_parent"
-        android:layout_height="fill_parent"
-        android:gravity="center_horizontal"
-        android:orientation="vertical"
-        android:layout_marginTop="30dp" >
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:fillViewport="true">
 
         <LinearLayout
-            android:id="@+id/et_ly_account"
-            android:layout_width="fill_parent"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center_horizontal|center_vertical"
-            android:layout_marginLeft="16dp" 
-            android:layout_marginRight="16dp"
-            android:background="@drawable/basic_edittext_bg_default"
-            android:orientation="horizontal"
-            android:focusable="true"
-            >
-
-            <EditText
-                android:id="@+id/et_log_accout"
-                android:layout_width="fill_parent"
-                android:layout_height="wrap_content"
-                style="@style/basic_edittext_style"
-                android:drawableLeft="@drawable/ic_action_email"
-                android:drawablePadding="0dp"
-                android:hint="@string/signin_label_email"
-                android:maxLength="50"
-                android:ems="10"
-                android:singleLine="true" 
-                android:inputType="textEmailAddress"
-                android:textColorHint="@color/hint_color"
-                android:layout_weight="1"
-                >
-            </EditText>
-			<LinearLayout
-		        android:focusable="true" android:focusableInTouchMode="true"
-		        android:layout_width="0px" android:layout_height="0px">
-		        <requestFocus />
-		    </LinearLayout>
-            <ImageButton
-                android:id="@+id/btn_clear"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginRight="15dp"
-                android:background="@drawable/ic_action_cancel" />
-        </LinearLayout>
-		<LinearLayout
-		    android:id="@+id/et_ly_pwd"
-            android:layout_width="fill_parent"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center_horizontal|center_vertical"
-            android:layout_marginLeft="16dp" 
-            android:layout_marginRight="16dp"
-            android:layout_marginTop="10dp"
-            android:background="@drawable/basic_edittext_bg_default"
-            android:orientation="horizontal"
-            android:focusable="true"
-            >
-	        <EditText
-	            android:id="@+id/et_log_psw"
-	            android:layout_width="fill_parent"
-	            android:layout_height="wrap_content"
-	            android:layout_gravity="center_horizontal|center_vertical"
-	            style="@style/basic_edittext_style"
-	            android:drawableLeft="@drawable/ic_action_secure"
-	            android:hint="@string/signin_password"
-	            android:inputType="textPassword"
-	            android:singleLine="true" 
-	            android:layout_weight="1"
-	            android:textColorHint="@color/hint_color"
-	            
-	            >
-	        </EditText>
-	        <ImageButton
-                android:id="@+id/btn_clear2"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_alignRight="@+id/et_log_psw"
-                android:layout_centerVertical="true"
-                android:layout_marginRight="15dp"
-                android:background="@color/background_color"
-                android:src="@drawable/ic_action_cancel" />
-		</LinearLayout>
-		<RelativeLayout
-            android:layout_width="fill_parent"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center_horizontal|center_vertical"
-            android:layout_marginLeft="16dp" 
-            android:layout_marginRight="16dp"
-            android:layout_marginTop="24dp">
-	        <Button
-	            android:id="@+id/btn_Log_in"
-	            android:layout_width="fill_parent"
-	            android:layout_height="wrap_content"
-	            android:layout_gravity="center"
-	            android:layout_marginTop="4dp"
-	            android:layout_marginBottom="4dp"
-	            android:text="@string/login"
-	            android:background="@drawable/basic_button_red"
-	            android:textColor="#ffffff"
-	            android:textSize="22sp" 
-	            >
-	        </Button>
-		</RelativeLayout>
-        <LinearLayout
-            android:id="@+id/login_gap"
             android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="20"
+            android:layout_height="wrap_content"
+            android:gravity="center_horizontal"
             android:orientation="vertical"
-            android:gravity="bottom"
-            android:visibility="invisible"
-             >
-	        <RelativeLayout
-            android:layout_width="fill_parent"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center_horizontal|center_vertical"
-            android:gravity="center_vertical"
-            android:layout_marginLeft="16dp" 
-            android:layout_marginRight="16dp"
-            android:layout_marginTop="10dp">
-		        <ImageView
-		            android:id="@+id/help_iv"
-		            android:layout_width="32dp"
-            		android:layout_height="32dp"
-            		android:background="@drawable/ic_action_about_black"
-            		android:layout_centerVertical="true"
-            		android:layout_marginBottom="8dp" 
-		            android:layout_marginRight="8dp"
-		            android:layout_marginTop="8dp"
-		            />
+            android:paddingLeft="20dp"
+            android:paddingTop="28dp"
+            android:paddingRight="20dp"
+            android:paddingBottom="28dp">
 
-		        <TextView
-		            android:layout_width="wrap_content"
-		            android:layout_height="wrap_content"
-		            android:layout_centerVertical="true"
-		            android:layout_toRightOf="@+id/help_iv"
-		            android:text="@string/action_help_info" 
-		            android:textSize="22sp"
-		            android:textColor="#818181"
-		            />
+            <ImageView
+                android:layout_width="64dp"
+                android:layout_height="64dp"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_launcher" />
 
-		    </RelativeLayout>
-		    <RelativeLayout
-            android:layout_width="fill_parent"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center_horizontal|center_vertical"
-            android:gravity="center_vertical"
-            android:layout_marginLeft="18dp" 
-            android:layout_marginRight="18dp"
-            android:layout_marginTop="2dp"
-            android:layout_marginBottom="30dp">
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:text="@string/login_title"
+                android:textColor="@color/text_color"
+                android:textSize="24sp"
+                android:textStyle="bold" />
 
-		        <TextView
-		            android:id="@+id/login_help_info_detail"
-		            android:layout_width="wrap_content"
-		            android:layout_height="wrap_content"
-		            android:text="@string/login_help_info_detail" 
-		            android:textSize="16sp"
-		            android:lineSpacingExtra="4dp"
-		            android:textColor="#b1b1b1"
-		            />
-		        <TextView
-		            android:layout_width="wrap_content"
-		            android:layout_height="wrap_content"
-		            android:text="1129966399@qq.com" 
-		            android:textSize="18sp"
-		            android:lineSpacingExtra="4dp"
-		            android:textColor="#e08877"
-		            android:layout_below="@id/login_help_info_detail"
-		            />
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:gravity="center"
+                android:text="@string/login_subtitle"
+                android:textColor="#777777"
+                android:textSize="13sp" />
 
-		    </RelativeLayout>
+            <LinearLayout
+                android:id="@+id/et_ly_account"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="24dp"
+                android:background="@drawable/basic_edittext_bg_default"
+                android:focusable="true"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <EditText
+                    android:id="@+id/et_log_accout"
+                    style="@style/basic_edittext_style"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:drawableLeft="@drawable/ic_action_email"
+                    android:drawablePadding="0dp"
+                    android:hint="@string/signin_label_email"
+                    android:importantForAutofill="no"
+                    android:inputType="textEmailAddress"
+                    android:maxLength="100"
+                    android:singleLine="true"
+                    android:textColorHint="@color/hint_color" />
+
+                <ImageButton
+                    android:id="@+id/btn_clear"
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
+                    android:layout_marginRight="8dp"
+                    android:background="@drawable/ic_action_cancel"
+                    android:contentDescription="@null"
+                    android:visibility="gone" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/et_ly_pwd"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:background="@drawable/basic_edittext_bg_default"
+                android:focusable="true"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <EditText
+                    android:id="@+id/et_log_psw"
+                    style="@style/basic_edittext_style"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:drawableLeft="@drawable/ic_action_secure"
+                    android:hint="@string/signin_password"
+                    android:importantForAutofill="no"
+                    android:inputType="textPassword"
+                    android:maxLength="200"
+                    android:singleLine="true"
+                    android:textColorHint="@color/hint_color" />
+
+                <ImageButton
+                    android:id="@+id/btn_clear2"
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
+                    android:layout_marginRight="8dp"
+                    android:background="@drawable/ic_action_cancel"
+                    android:contentDescription="@null"
+                    android:visibility="gone" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/login_provider_hint"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:textColor="#777777"
+                android:textSize="13sp" />
+
+            <TextView
+                android:id="@+id/login_advanced_toggle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:paddingTop="8dp"
+                android:paddingBottom="8dp"
+                android:text="@string/login_advanced_toggle_show"
+                android:textColor="@color/app_main_color_shadow"
+                android:textSize="14sp" />
+
+            <LinearLayout
+                android:id="@+id/login_advanced_panel"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text="@string/login_imap_host"
+                    android:textColor="#555555"
+                    android:textSize="13sp" />
+
+                <EditText
+                    android:id="@+id/et_imap_host"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:background="@drawable/basic_edittext_bg_default"
+                    android:hint="@string/login_host_hint"
+                    android:inputType="text"
+                    android:padding="10dp"
+                    android:singleLine="true"
+                    android:textSize="15sp" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <EditText
+                        android:id="@+id/et_imap_port"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:background="@drawable/basic_edittext_bg_default"
+                        android:hint="@string/login_port_hint"
+                        android:inputType="number"
+                        android:maxLength="5"
+                        android:padding="10dp"
+                        android:singleLine="true"
+                        android:textSize="15sp" />
+
+                    <Spinner
+                        android:id="@+id/sp_imap_security"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginLeft="8dp"
+                        android:layout_weight="1" />
+                </LinearLayout>
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:text="@string/login_smtp_host"
+                    android:textColor="#555555"
+                    android:textSize="13sp" />
+
+                <EditText
+                    android:id="@+id/et_smtp_host"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:background="@drawable/basic_edittext_bg_default"
+                    android:hint="@string/login_host_hint"
+                    android:inputType="text"
+                    android:padding="10dp"
+                    android:singleLine="true"
+                    android:textSize="15sp" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <EditText
+                        android:id="@+id/et_smtp_port"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:background="@drawable/basic_edittext_bg_default"
+                        android:hint="@string/login_port_hint"
+                        android:inputType="number"
+                        android:maxLength="5"
+                        android:padding="10dp"
+                        android:singleLine="true"
+                        android:textSize="15sp" />
+
+                    <Spinner
+                        android:id="@+id/sp_smtp_security"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginLeft="8dp"
+                        android:layout_weight="1" />
+                </LinearLayout>
+
+                <CheckBox
+                    android:id="@+id/cb_local_part"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:text="@string/login_advanced_local_part"
+                    android:textColor="#555555"
+                    android:textSize="13sp" />
+            </LinearLayout>
+
+            <Button
+                android:id="@+id/btn_Log_in"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="20dp"
+                android:background="@drawable/basic_button_red"
+                android:text="@string/login"
+                android:textColor="@color/white"
+                android:textSize="20sp" />
+
+            <TextView
+                android:id="@+id/login_tips"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="18dp"
+                android:lineSpacingExtra="3dp"
+                android:text="@string/login_help_tip"
+                android:textColor="#8a8a8a"
+                android:textSize="12sp" />
         </LinearLayout>
-
-    </LinearLayout>
-
-</RelativeLayout>
+    </ScrollView>
+</LinearLayout>

@@ -1,15 +1,26 @@
 <menu xmlns:android="http://schemas.android.com/apk/res/android"
-      xmlns:app="http://schemas.android.com/apk/res-auto"
-      >
+    xmlns:app="http://schemas.android.com/apk/res-auto">
     <item
-	    android:id="@+id/action_search"
-	    android:title="@string/action_search"
-	    android:icon="@drawable/actionbar_icon_search"
-	    app:showAsAction="ifRoom" />
+        android:id="@+id/action_search"
+        android:icon="@drawable/actionbar_icon_search"
+        android:title="@string/menu_search"
+        app:showAsAction="ifRoom" />
     <item
-	    android:id="@+id/action_add"
-	    android:title="@string/action_add"
-	    android:icon="@drawable/ic_action_new"
-	    app:showAsAction="ifRoom" />
-
+        android:id="@+id/action_add"
+        android:icon="@drawable/ic_action_new"
+        android:title="@string/menu_compose"
+        app:showAsAction="ifRoom" />
+    <item
+        android:id="@+id/action_refresh"
+        android:icon="@drawable/actionbar_icon_refresh"
+        android:title="@string/menu_refresh"
+        app:showAsAction="ifRoom" />
+    <item
+        android:id="@+id/action_contacts"
+        android:title="@string/menu_contacts"
+        app:showAsAction="never" />
+    <item
+        android:id="@+id/action_settings"
+        android:title="@string/menu_settings"
+        app:showAsAction="never" />
 </menu>

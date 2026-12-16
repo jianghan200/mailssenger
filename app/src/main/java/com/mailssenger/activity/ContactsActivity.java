@@ -1,218 +1,156 @@
 package com.mailssenger.activity;
 
+import android.os.Bundle;
+import android.text.Editable;
+import android.text.TextWatcher;
+import android.view.Menu;
+import android.view.MenuItem;
+import android.widget.EditText;
+import android.widget.ListView;
+import android.widget.TextView;
+
+import com.mailssenger.R;
+import com.mailssenger.contacts.CharacterParser;
+import com.mailssenger.contacts.PinyinComparator;
+import com.mailssenger.contacts.SideBar;
+import com.mailssenger.contacts.SortAdapter;
+import com.mailssenger.contacts.UserSortModel;
+import com.mailssenger.model.ContactModel;
+import com.mailssenger.util.ContactDialog;
+
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 
-import android.app.Activity;
-import android.content.Intent;
-import android.media.MediaPlayer;
-import android.os.Bundle;
-import androidx.appcompat.app.AppCompatActivity;
-import androidx.appcompat.widget.SearchView;
-import android.text.TextUtils;
-import android.view.View;
-import android.widget.AdapterView;
-import android.widget.AdapterView.OnItemClickListener;
-import android.widget.ListView;
-import android.widget.TextView;
-import android.widget.Toast;
+/**
+ * Alphabetical contact list with pinyin initials. Contacts are auto-created
+ * from mail headers and can also be added/renamed manually.
+ */
+public class ContactsActivity extends BaseActivity {
 
-import com.google.gson.Gson;
-import com.mailssenger.CommonApplication;
-import com.mailssenger.R;
-import com.mailssenger.contacts.CharacterParser;
-import com.mailssenger.contacts.ClearEditText;
-import com.mailssenger.contacts.PinyinComparator;
-import com.mailssenger.contacts.SideBar;
-import com.mailssenger.contacts.SideBar.OnTouchingLetterChangedListener;
-import com.mailssenger.contacts.SortAdapter;
-import com.mailssenger.contacts.UserSortModel;
-import com.mailssenger.db.MsgDB;
-import com.mailssenger.db.UserDB;
-import com.mailssenger.model.UserModel;
-import com.mailssenger.util.L;
-import com.mailssenger.util.SharedPreferencesUtil;
+    private ListView sortListView;
+    private EditText searchInput;
+    private SortAdapter adapter;
+    private CharacterParser characterParser;
+    private PinyinComparator pinyinComparator;
+    private final List<UserSortModel> sourceList = new ArrayList<>();
+    private String currentQuery = "";
 
-public class ContactsActivity extends AppCompatActivity implements SearchView.OnQueryTextListener{
-	
-	private Activity context;
-	
-	//初始化工具
-	CommonApplication mApplication;
-	private SharedPreferencesUtil mSpUtil;
-	private UserDB mUserDB;
-	private MsgDB mMsgDB;
-	private MediaPlayer mMediaPlayer;
-	private Gson mGson;
-	
-	//联系人相关
-	private ListView sortListView;
-	private SideBar sideBar;
-	private TextView dialog;
-	private SortAdapter adapter;
-	private ClearEditText mClearEditText;
-	//联系人相关工具
-	private CharacterParser characterParser;
-	private List<UserSortModel> SourceDateList;
-	//根据拼音来排列ListView里面的数据类
-	private PinyinComparator pinyinComparator;
-	
-	@Override
-	protected void onCreate(Bundle savedInstanceState) {
-		super.onCreate(savedInstanceState);
-		
-		mApplication = CommonApplication.getInstance();
-		mSpUtil = mApplication.getSpUtil();
-		mGson = mApplication.getGson();
-		mUserDB = mApplication.getUserDB();
-		mMsgDB = mApplication.getMsgDB();
-		
-		
-		setContentView(R.layout.fragment_contacts);
-		sideBar = (SideBar) findViewById(R.id.contacts_sidebar);
-		dialog = (TextView) findViewById(R.id.contacts_dialog);
-		sortListView = (ListView) findViewById(R.id.contacts_listview);
-		
-		
-				//实例化汉字转拼音类
-				characterParser = CharacterParser.getInstance();
-				pinyinComparator = new PinyinComparator();
-				
-				SourceDateList = filledData();
-				// 根据a-z进行排序源数据
-				Collections.sort(SourceDateList, pinyinComparator);
-				adapter = new SortAdapter(this, SourceDateList);
-				sortListView.setAdapter(adapter);
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        setContentView(R.layout.fragment_contacts);
+        setupBackNavigation();
+        setTitle(R.string.contacts_title);
 
-				
-				sortListView.setOnItemClickListener(new OnItemClickListener() {
+        sortListView = findViewById(R.id.contacts_listview);
+        searchInput = findViewById(R.id.contacts_search_input);
+        TextView emptyView = findViewById(R.id.contacts_empty);
+        TextView dialog = findViewById(R.id.contacts_dialog);
+        SideBar sideBar = findViewById(R.id.contacts_sidebar);
 
-					@Override
-					public void onItemClick(AdapterView<?> parent, View view,
-							int position, long id) {
-						
-						String email = ((UserSortModel)adapter.getItem(position)).getEmail();
-						UserModel u = (UserModel) mUserDB.getById(email);
-						L.d(u.toString());
-						mMsgDB.clearNewCount(u.getEmail());// 新消息置空
-						
-						Intent toChatIntent = new Intent(context,ChatActivity.class);
-						toChatIntent.putExtra("user", u);
-						startActivity(toChatIntent);
-						
-						//这里要利用adapter.getItem(position)来获取当前position所对应的对象
-						Toast.makeText(context, ((UserSortModel)adapter.getItem(position)).getName(), Toast.LENGTH_SHORT).show();
-						Toast.makeText(context, ((UserSortModel)adapter.getItem(position)).getEmail(), Toast.LENGTH_SHORT).show();
-					}
-				});
-				
-				
+        characterParser = CharacterParser.getInstance();
+        pinyinComparator = new PinyinComparator();
+        adapter = new SortAdapter(this, new ArrayList<>());
+        sortListView.setAdapter(adapter);
+        sortListView.setEmptyView(emptyView);
+        sideBar.setTextView(dialog);
+        sideBar.setOnTouchingLetterChangedListener(letter -> {
+            int position = adapter.getPositionForSection(letter.charAt(0));
+            if (position != -1) {
+                sortListView.setSelection(position);
+            }
+        });
+        sortListView.setOnItemClickListener((parent, view, position, id) -> {
+            UserSortModel model = (UserSortModel) adapter.getItem(position);
+            if (model != null) {
+                ChatActivity.start(this, model.getEmail(), model.getName());
+            }
+        });
+        searchInput.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
 
-				sideBar.setTextView(dialog);
-				
-				//设置右侧触摸监听
-				sideBar.setOnTouchingLetterChangedListener(new OnTouchingLetterChangedListener() {
-					
-					@Override
-					public void onTouchingLetterChanged(String s) {
-						//该字母首次出现的位置
-						int position = adapter.getPositionForSection(s.charAt(0));
-						if(position != -1){
-							sortListView.setSelection(position);
-						}
-						
-					}
-				});
-	}
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+            }
 
+            @Override
+            public void afterTextChanged(Editable s) {
+                filterData(s.toString());
+            }
+        });
+    }
 
-	
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (!requireLoginOrFinish()) {
+            return;
+        }
+        loadContacts();
+    }
 
+    private void loadContacts() {
+        sourceList.clear();
+        List<ContactModel> contacts = repository.getContacts();
+        for (ContactModel contact : contacts) {
+            String name = contact.getDisplayName();
+            UserSortModel model = new UserSortModel();
+            model.setName(name);
+            model.setEmail(contact.getEmail());
+            String pinyin = characterParser.getSelling(name);
+            String sortLetters = "#";
+            if (pinyin != null && !pinyin.isEmpty()) {
+                char first = Character.toUpperCase(pinyin.charAt(0));
+                if (first >= 'A' && first <= 'Z') {
+                    sortLetters = String.valueOf(first);
+                }
+            }
+            model.setSortLetters(sortLetters);
+            sourceList.add(model);
+        }
+        Collections.sort(sourceList, pinyinComparator);
+        filterData(currentQuery);
+    }
 
+    private void filterData(String filter) {
+        String query = filter == null ? "" : filter.trim();
+        currentQuery = query;
+        List<UserSortModel> filtered = new ArrayList<>();
+        if (query.isEmpty()) {
+            filtered.addAll(sourceList);
+        } else {
+            String lower = query.toLowerCase(Locale.ROOT);
+            for (UserSortModel model : sourceList) {
+                String name = model.getName() == null ? "" : model.getName();
+                String email = model.getEmail() == null ? "" : model.getEmail();
+                String pinyin = characterParser.getSelling(name);
+                if (name.toLowerCase(Locale.ROOT).contains(lower)
+                        || email.toLowerCase(Locale.ROOT).contains(lower)
+                        || (pinyin != null && pinyin.toLowerCase(Locale.ROOT).startsWith(lower))) {
+                    filtered.add(model);
+                }
+            }
+        }
+        Collections.sort(filtered, pinyinComparator);
+        adapter.updateListView(filtered);
+    }
 
-	/**
-	 * 为ListView填充数据
-	 * @param date
-	 * @return
-	 */
-	private List<UserSortModel> filledData(){
-		
-		//get all the user
-		List<UserModel> mUserList= mUserDB.getAll();
-	 
-		List<UserSortModel> mSortList = new ArrayList<UserSortModel>();
-		if (mUserList.size()>0){
-			for(int i=0; i<mUserList.size(); i++){
+    @Override
+    public boolean onCreateOptionsMenu(Menu menu) {
+        getMenuInflater().inflate(R.menu.contacts, menu);
+        return true;
+    }
 
-				UserSortModel sortModel = new UserSortModel();
-				sortModel.setName(mUserList.get(i).getNickName());
-				sortModel.setEmail((mUserList.get(i).getEmail()));
-				
-				
-				if (sortModel.getName()==null){
-					sortModel.setSortLetters("#");
-				}else{
-					//汉字转换成拼音
-					String pinyin = characterParser.getSelling(sortModel.getName());
-					String sortString = pinyin.substring(0, 1).toUpperCase();
-					
-					// 正则表达式，判断首字母是否是英文字母
-					if(sortString.matches("[A-Z]")){
-						sortModel.setSortLetters(sortString.toUpperCase());
-					}else{
-						sortModel.setSortLetters("#");
-					}
-				}
-				
-				
-				mSortList.add(sortModel);
-			}
-		}
-		
-		return mSortList;
-	}
-	
-	/**
-	 * 根据输入框中的值来过滤数据并更新ListView
-	 * @param filterStr
-	 */
-	private void filterData(String filterStr){
-		List<UserSortModel> filterDateList = new ArrayList<UserSortModel>();
-		
-		if(TextUtils.isEmpty(filterStr)){
-			filterDateList = SourceDateList;
-		}else{
-			filterDateList.clear();
-			for(UserSortModel sortModel : SourceDateList){
-				String name = sortModel.getName();
-				if(name.indexOf(filterStr.toString()) != -1 || characterParser.getSelling(name).startsWith(filterStr.toString())){
-					filterDateList.add(sortModel);
-				}
-			}
-		}
-		
-		// 根据a-z进行排序
-		Collections.sort(filterDateList, pinyinComparator);
-		adapter.updateListView(filterDateList);
-	}
-
-
-
-	@Override
-	public boolean onQueryTextChange(String arg0) {
-		// TODO Auto-generated method stub
-		filterData(arg0);
-		return false;
-	}
-
-
-
-	@Override
-	public boolean onQueryTextSubmit(String arg0) {
-		filterData(arg0);  
-		return false;
-	}
-	
-
+    @Override
+    public boolean onOptionsItemSelected(MenuItem item) {
+        if (item.getItemId() == R.id.action_add_contact) {
+            ContactDialog.show(this, repository, this::loadContacts);
+            return true;
+        }
+        return super.onOptionsItemSelected(item);
+    }
 }

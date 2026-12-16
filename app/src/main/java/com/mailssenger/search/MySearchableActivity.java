@@ -1,290 +1,230 @@
 package com.mailssenger.search;
 
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.List;
-
-import android.app.Activity;
 import android.app.SearchManager;
-import android.content.Context;
 import android.content.Intent;
-import android.media.MediaPlayer;
 import android.os.Bundle;
-import android.provider.SearchRecentSuggestions;
-import androidx.core.view.MenuItemCompat;
-import androidx.appcompat.widget.SearchView;
-import android.text.TextUtils;
-import android.util.Log;
-import android.view.Menu;
-import android.view.MenuItem;
+import android.os.Handler;
+import android.os.Looper;
+import android.text.Editable;
+import android.text.TextWatcher;
+import android.view.KeyEvent;
+import android.view.LayoutInflater;
 import android.view.View;
-import android.widget.AdapterView;
-import android.widget.AdapterView.OnItemClickListener;
+import android.view.ViewGroup;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
+import android.widget.BaseAdapter;
+import android.widget.EditText;
 import android.widget.ListView;
 import android.widget.TextView;
-import android.widget.Toast;
 
-import com.google.gson.Gson;
-import com.mailssenger.CommonApplication;
 import com.mailssenger.R;
 import com.mailssenger.activity.BaseActivity;
 import com.mailssenger.activity.ChatActivity;
-import com.mailssenger.contacts.CharacterParser;
-import com.mailssenger.contacts.ClearEditText;
-import com.mailssenger.contacts.PinyinComparator;
-import com.mailssenger.contacts.SideBar;
-import com.mailssenger.contacts.SideBar.OnTouchingLetterChangedListener;
-import com.mailssenger.contacts.SortAdapter;
-import com.mailssenger.contacts.UserSortModel;
-import com.mailssenger.db.MsgDB;
-import com.mailssenger.db.UserDB;
-import com.mailssenger.model.UserModel;
-import com.mailssenger.util.L;
-import com.mailssenger.util.SharedPreferencesUtil;
+import com.mailssenger.activity.MailContentActivity;
+import com.mailssenger.model.ContactModel;
+import com.mailssenger.model.MailModel;
 
-public class MySearchableActivity extends BaseActivity implements
-		SearchView.OnQueryTextListener {
+import java.util.ArrayList;
+import java.util.List;
 
-	// 初始化工具
-	CommonApplication mApplication;
-	private SharedPreferencesUtil mSpUtil;
-	private UserDB mUserDB;
-	private MsgDB mMsgDB;
-	private MediaPlayer mMediaPlayer;
-	private Gson mGson;
+/**
+ * Local search across cached mail and contacts. The old screen only filtered
+ * contacts with a hidden SearchView; this one has a visible query field and
+ * shows both kinds of result.
+ */
+public class MySearchableActivity extends BaseActivity {
 
-	// 联系人相关
-	private ListView sortListView;
-	private SideBar sideBar;
-	private TextView dialog;
-	private SortAdapter adapter;
-	private ClearEditText mClearEditText;
-	// 联系人相关工具
-	private CharacterParser characterParser;
-	private List<UserSortModel> SourceDateList;
-	// 根据拼音来排列ListView里面的数据类
-	private PinyinComparator pinyinComparator;
+    private static final int TYPE_CONTACT = 0;
+    private static final int TYPE_MAIL = 1;
 
-	//搜索监听
-	private SearchView mSearchView;
+    private EditText searchInput;
+    private TextView statusView;
+    private SearchAdapter adapter;
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private Runnable pendingSearch;
 
-	@Override
-	public void onCreate(Bundle savedInstanceState) {
-		this.context = this;
-		super.onCreate(savedInstanceState);
-		mApplication = CommonApplication.getInstance();
-		mSpUtil = mApplication.getSpUtil();
-		mGson = mApplication.getGson();
-		mUserDB = mApplication.getUserDB();
-		mMsgDB = mApplication.getMsgDB();
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        setContentView(R.layout.activity_search);
+        setupBackNavigation();
+        setTitle(R.string.search_screen_title);
 
-		setContentView(R.layout.fragment_contacts);
-		sideBar = (SideBar) findViewById(R.id.contacts_sidebar);
-		dialog = (TextView) findViewById(R.id.contacts_dialog);
-		sortListView = (ListView) findViewById(R.id.contacts_listview);
-		
-		
-		
-		blank_search();
+        searchInput = findViewById(R.id.search_input);
+        statusView = findViewById(R.id.search_status);
+        ListView listView = findViewById(R.id.search_list);
+        adapter = new SearchAdapter();
+        listView.setAdapter(adapter);
+        listView.setOnItemClickListener((parent, view, position, id) -> {
+            SearchResult result = adapter.getItem(position);
+            if (result == null) {
+                return;
+            }
+            if (result.type == TYPE_CONTACT) {
+                ChatActivity.start(this, result.id, result.title);
+            } else {
+                MailContentActivity.start(this, result.id);
+            }
+        });
+        searchInput.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
 
-		handleIntent(getIntent());
-	}
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+            }
 
-	@Override
-	protected void onNewIntent(Intent intent) {
+            @Override
+            public void afterTextChanged(Editable s) {
+                scheduleSearch(s.toString());
+            }
+        });
+        searchInput.setOnEditorActionListener((v, actionId, event) -> {
+            if (actionId == EditorInfo.IME_ACTION_SEARCH
+                    || (event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER)) {
+                runSearch(searchInput.getText().toString());
+                hideKeyboard();
+                return true;
+            }
+            return false;
+        });
 
-		handleIntent(intent);
-	}
+        String initial = null;
+        if (Intent.ACTION_SEARCH.equals(getIntent().getAction())) {
+            initial = getIntent().getStringExtra(SearchManager.QUERY);
+        }
+        if (initial != null && !initial.trim().isEmpty()) {
+            searchInput.setText(initial);
+            searchInput.setSelection(searchInput.getText().length());
+        } else {
+            showEmptyHint();
+        }
+    }
 
-	private void blank_search() {
-		// 实例化汉字转拼音类
-		characterParser = CharacterParser.getInstance();
-		pinyinComparator = new PinyinComparator();
+    private void scheduleSearch(final String query) {
+        if (pendingSearch != null) {
+            handler.removeCallbacks(pendingSearch);
+        }
+        pendingSearch = () -> runSearch(query);
+        handler.postDelayed(pendingSearch, 220L);
+    }
 
-		SourceDateList = filledData();
-		// 根据a-z进行排序源数据
-		Collections.sort(SourceDateList, pinyinComparator);
-		adapter = new SortAdapter(this, SourceDateList);
-		sortListView.setAdapter(adapter);
+    private void runSearch(String rawQuery) {
+        if (isFinishing()) {
+            return;
+        }
+        String query = rawQuery == null ? "" : rawQuery.trim();
+        if (query.isEmpty()) {
+            adapter.setResults(new ArrayList<>());
+            showEmptyHint();
+            return;
+        }
+        List<SearchResult> results = new ArrayList<>();
+        for (ContactModel contact : repository.searchContacts(query)) {
+            SearchResult result = new SearchResult();
+            result.type = TYPE_CONTACT;
+            result.id = contact.getEmail();
+            result.title = contact.getDisplayName();
+            result.subtitle = getString(R.string.search_result_contact, contact.getEmail());
+            results.add(result);
+        }
+        for (MailModel mail : repository.searchMails(query)) {
+            SearchResult result = new SearchResult();
+            result.type = TYPE_MAIL;
+            result.id = mail.getId();
+            String subject = mail.getSubject().trim();
+            result.title = subject.isEmpty() ? getString(R.string.mail_no_subject) : subject;
+            String peer = mail.getPeerName().trim();
+            if (peer.isEmpty()) {
+                peer = mail.getPeerEmail();
+            }
+            if (peer.isEmpty()) {
+                peer = mail.isOutgoing() ? mail.getToWho() : mail.getFromWho();
+            }
+            result.subtitle = mail.isOutgoing()
+                    ? getString(R.string.search_result_mail_to, peer)
+                    : getString(R.string.search_result_mail_from, peer);
+            results.add(result);
+        }
+        adapter.setResults(results);
+        if (results.isEmpty()) {
+            statusView.setText(getString(R.string.search_status_no_results, query));
+        } else {
+            statusView.setText(getString(R.string.search_status_results, results.size()));
+        }
+    }
 
-		sortListView.setOnItemClickListener(new OnItemClickListener() {
+    private void showEmptyHint() {
+        statusView.setText(R.string.search_status_empty);
+    }
 
-			@Override
-			public void onItemClick(AdapterView<?> parent, View view,
-					int position, long id) {
-				L.d("hello");
-				String email = ((UserSortModel) adapter.getItem(position))
-						.getEmail();
-				L.d("emial is " + email);
-				UserModel u = (UserModel) mUserDB.getById(email);
-				L.d(u.toString());
-				mMsgDB.clearNewCount(u.getEmail());// 新消息置空
+    private void hideKeyboard() {
+        InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+        if (imm != null) {
+            imm.hideSoftInputFromWindow(searchInput.getWindowToken(), 0);
+        }
+    }
 
-				Intent toChatIntent = new Intent(context, ChatActivity.class);
-				toChatIntent.putExtra("user", u);
-				startActivity(toChatIntent);
+    @Override
+    protected void onDestroy() {
+        handler.removeCallbacksAndMessages(null);
+        super.onDestroy();
+    }
 
-				// 这里要利用adapter.getItem(position)来获取当前position所对应的对象
-				Toast.makeText(context,
-						((UserSortModel) adapter.getItem(position)).getName(),
-						Toast.LENGTH_SHORT).show();
-				Toast.makeText(context,
-						((UserSortModel) adapter.getItem(position)).getEmail(),
-						Toast.LENGTH_SHORT).show();
-			}
-		});
+    private final class SearchAdapter extends BaseAdapter {
+        private List<SearchResult> results = new ArrayList<>();
 
-		sideBar.setTextView(dialog);
+        void setResults(List<SearchResult> results) {
+            this.results = results == null ? new ArrayList<>() : results;
+            notifyDataSetChanged();
+        }
 
-		// 设置右侧触摸监听
-		sideBar.setOnTouchingLetterChangedListener(new OnTouchingLetterChangedListener() {
+        @Override
+        public int getCount() {
+            return results.size();
+        }
 
-			@Override
-			public void onTouchingLetterChanged(String s) {
-				// 该字母首次出现的位置
-				int position = adapter.getPositionForSection(s.charAt(0));
-				if (position != -1) {
-					sortListView.setSelection(position);
-				}
+        @Override
+        public SearchResult getItem(int position) {
+            return results.get(position);
+        }
 
-			}
-		});
-	}
+        @Override
+        public long getItemId(int position) {
+            return position;
+        }
 
-	private void handleIntent(Intent intent) {
-		String query = intent.getStringExtra(SearchManager.QUERY);
-		SearchRecentSuggestions suggestions = new SearchRecentSuggestions(this,
-				SearchSuggestionProvider.AUTHORITY,
-				SearchSuggestionProvider.MODE);
-		suggestions.saveRecentQuery(query, null);
+        @Override
+        public View getView(int position, View convertView, ViewGroup parent) {
+            ViewHolder holder;
+            if (convertView == null) {
+                convertView = LayoutInflater.from(MySearchableActivity.this)
+                        .inflate(R.layout.search_result_item, parent, false);
+                holder = new ViewHolder();
+                holder.title = convertView.findViewById(R.id.search_item_title);
+                holder.subtitle = convertView.findViewById(R.id.search_item_subtitle);
+                convertView.setTag(holder);
+            } else {
+                holder = (ViewHolder) convertView.getTag();
+            }
+            SearchResult result = results.get(position);
+            holder.title.setText(result.title);
+            holder.subtitle.setText(result.subtitle);
+            return convertView;
+        }
+    }
 
-		if (Intent.ACTION_SEARCH.equals(intent.getAction())) {
-			if (query != null && !query.equals("")) {
-				filterData(query);
-			}
+    private static final class ViewHolder {
+        TextView title;
+        TextView subtitle;
+    }
 
-			Log.e("hello", "search!!!");
-			// use the query to search your data somehow
-		}
-	}
-
-	/**
-	 * 为ListView填充数据
-	 * 
-	 * @param date
-	 * @return
-	 */
-	private List<UserSortModel> filledData() {
-
-		// get all the user
-		List<UserModel> mUserList = mUserDB.getAll();
-
-		List<UserSortModel> mSortList = new ArrayList<UserSortModel>();
-		if (mUserList.size() > 0) {
-			for (int i = 0; i < mUserList.size(); i++) {
-
-				UserSortModel sortModel = new UserSortModel();
-				sortModel.setName(mUserList.get(i).getNickName());
-				sortModel.setEmail((mUserList.get(i).getEmail()));
-
-				if (sortModel.getName() == null) {
-					sortModel.setSortLetters("#");
-				} else {
-					// 汉字转换成拼音
-					String pinyin = characterParser.getSelling(sortModel
-							.getName());
-					String sortString = pinyin.substring(0, 1).toUpperCase();
-
-					// 正则表达式，判断首字母是否是英文字母
-					if (sortString.matches("[A-Za-z]")) {
-						sortModel.setSortLetters(sortString.toUpperCase());
-					} else {
-						sortModel.setSortLetters("#");
-					}
-				}
-
-				mSortList.add(sortModel);
-			}
-		}
-
-		return mSortList;
-	}
-
-	/**
-	 * 根据输入框中的值来过滤数据并更新ListView
-	 * 
-	 * @param filterStr
-	 */
-	private void filterData(String filterStr) {
-		List<UserSortModel> filterDateList = new ArrayList<UserSortModel>();
-
-		if (TextUtils.isEmpty(filterStr)) {
-			filterDateList = SourceDateList;
-		} else {
-			filterDateList.clear();
-			for (UserSortModel sortModel : SourceDateList) {
-				String name = sortModel.getName();
-				if (name.indexOf(filterStr.toString()) != -1
-						|| characterParser.getSelling(name).startsWith(
-								filterStr.toString())) {
-					filterDateList.add(sortModel);
-				}
-			}
-		}
-
-		// 根据a-z进行排序
-		Collections.sort(filterDateList, pinyinComparator);
-		adapter.updateListView(filterDateList);
-	}
-
-	@Override
-	public boolean onQueryTextChange(String arg0) {
-		// TODO Auto-generated method stub
-		filterData(arg0);
-		return false;
-	}
-
-	@Override
-	public boolean onQueryTextSubmit(String arg0) {
-		filterData(arg0);
-		return false;
-	}
-
-	@Override
-	public boolean onCreateOptionsMenu(Menu menu) {
-		
-		getMenuInflater().inflate(R.menu.search, menu);
-
-		MenuItem searchItem = menu.findItem(R.id.action_search);
-		mSearchView = (SearchView) MenuItemCompat.getActionView(searchItem);
-		mSearchView.setOnQueryTextListener(this);
-
-//		 SearchManager searchManager = (SearchManager)
-//		 getSystemService(Context.SEARCH_SERVICE);		
-//		 MenuItem searchItem = menu.findItem(R.id.action_search);
-//		 mSearchView = (SearchView) MenuItemCompat.getActionView(searchItem);
-//		 mSearchView.setSearchableInfo(
-//		 searchManager.getSearchableInfo(getComponentName()));
-		 
-		//get focus for the search field
-		mSearchView.setIconified(false);
-
-		return true;
-	}
-
-	/*
-	 * add action for menu item is clicked (non-Javadoc)
-	 * 
-	 * @see android.app.Activity#onOptionsItemSelected(android.view.MenuItem)
-	 */
-	@Override
-	public boolean onOptionsItemSelected(MenuItem item) {
-		switch (item.getItemId()) {
-
-		case android.R.id.home:
-			context.finish();
-		}
-		return super.onOptionsItemSelected(item);
-	}
-
+    private static final class SearchResult {
+        int type;
+        String id;
+        String title;
+        String subtitle;
+    }
 }
