@@ -119,6 +119,87 @@ public class MailDao {
         helper.getWritableDatabase().delete(DbHelper.TABLE_MAILS, null, null);
     }
 
+    // ------------------------------------------------------------------
+    // UIDVALIDITY epochs and local deletes
+    // ------------------------------------------------------------------
+
+    public long getFolderUidValidity(String account, String folder) {
+        if (account == null || folder == null) {
+            return 0;
+        }
+        Cursor cursor = helper.getReadableDatabase().query(DbHelper.TABLE_FOLDER_STATES,
+                new String[]{"uid_validity"}, "account = ? AND folder = ?",
+                new String[]{normalizeAccount(account), folder}, null, null, null, "1");
+        try {
+            return cursor.moveToFirst() ? cursor.getLong(0) : 0;
+        } finally {
+            cursor.close();
+        }
+    }
+
+    public void saveFolderUidValidity(String account, String folder, long uidValidity) {
+        if (account == null || folder == null) {
+            return;
+        }
+        ContentValues values = new ContentValues();
+        values.put("account", normalizeAccount(account));
+        values.put("folder", folder);
+        values.put("uid_validity", uidValidity);
+        values.put("updated_at", System.currentTimeMillis());
+        helper.getWritableDatabase().insertWithOnConflict(DbHelper.TABLE_FOLDER_STATES, null,
+                values, SQLiteDatabase.CONFLICT_REPLACE);
+    }
+
+    /** Marks cached UIDs in one folder as stale after its UIDVALIDITY changed. */
+    public void invalidateFolderUids(String account, String folder) {
+        if (account == null || folder == null) {
+            return;
+        }
+        ContentValues values = new ContentValues();
+        values.put("uid", -1L);
+        values.put("uid_validity", 0L);
+        // Local-only sent placeholders use folder "SENT" and are left alone;
+        // a later Sent-folder sync will re-adopt them by Message-ID.
+        helper.getWritableDatabase().update(DbHelper.TABLE_MAILS, values,
+                "account = ? AND folder = ?", new String[]{normalizeAccount(account), folder});
+    }
+
+    public boolean isTombstoned(String id) {
+        if (id == null || id.isEmpty()) {
+            return false;
+        }
+        Cursor cursor = helper.getReadableDatabase().query(DbHelper.TABLE_TOMBSTONES,
+                new String[]{"id"}, "id = ?", new String[]{id}, null, null, null, "1");
+        try {
+            return cursor.moveToFirst();
+        } finally {
+            cursor.close();
+        }
+    }
+
+    public void addTombstone(String id) {
+        if (id == null || id.isEmpty()) {
+            return;
+        }
+        ContentValues values = new ContentValues();
+        values.put("id", id);
+        values.put("deleted_at", System.currentTimeMillis());
+        helper.getWritableDatabase().insertWithOnConflict(DbHelper.TABLE_TOMBSTONES, null,
+                values, SQLiteDatabase.CONFLICT_REPLACE);
+    }
+
+    public void clearFolderStates() {
+        helper.getWritableDatabase().delete(DbHelper.TABLE_FOLDER_STATES, null, null);
+    }
+
+    public void clearTombstones() {
+        helper.getWritableDatabase().delete(DbHelper.TABLE_TOMBSTONES, null, null);
+    }
+
+    private static String normalizeAccount(String account) {
+        return account.trim().toLowerCase(Locale.ROOT);
+    }
+
     private List<MailModel> readAll(Cursor cursor) {
         List<MailModel> list = new ArrayList<>();
         try {
@@ -137,8 +218,11 @@ public class MailDao {
         values.put("account", m.getAccount().toLowerCase(Locale.ROOT));
         values.put("folder", m.getFolder());
         values.put("uid", m.getUid());
+        values.put("uid_validity", m.getUidValidity());
+        values.put("server_saved", m.isServerSaved() ? 1 : 0);
         values.put("message_id", m.getMessageId());
         values.put("from_who", m.getFromWho());
+        values.put("reply_to", m.getReplyTo());
         values.put("to_who", m.getToWho());
         values.put("cc_who", m.getCcWho());
         values.put("bcc_who", m.getBccWho());
@@ -162,8 +246,11 @@ public class MailDao {
         m.setAccount(getString(cursor, "account"));
         m.setFolder(getString(cursor, "folder"));
         m.setUid(getLong(cursor, "uid"));
+        m.setUidValidity(getLong(cursor, "uid_validity"));
+        m.setServerSaved(getInt(cursor, "server_saved") != 0);
         m.setMessageId(getString(cursor, "message_id"));
         m.setFromWho(getString(cursor, "from_who"));
+        m.setReplyTo(getString(cursor, "reply_to"));
         m.setToWho(getString(cursor, "to_who"));
         m.setCcWho(getString(cursor, "cc_who"));
         m.setBccWho(getString(cursor, "bcc_who"));

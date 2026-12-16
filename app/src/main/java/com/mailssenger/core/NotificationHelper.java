@@ -1,14 +1,18 @@
 package com.mailssenger.core;
 
 import android.Manifest;
+import android.app.Activity;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.net.Uri;
 import android.os.Build;
+import android.provider.Settings;
 
+import androidx.appcompat.app.AlertDialog;
 import androidx.core.app.NotificationCompat;
 import androidx.core.app.NotificationManagerCompat;
 import androidx.core.content.ContextCompat;
@@ -55,6 +59,10 @@ public final class NotificationHelper {
     }
 
     public static void notifyNewMail(Context context, int count) {
+        notifyNewMail(context, count, "");
+    }
+
+    public static void notifyNewMail(Context context, int count, String mailId) {
         if (count <= 0) {
             return;
         }
@@ -71,6 +79,9 @@ public final class NotificationHelper {
 
         Intent intent = new Intent(context, MainActivity.class);
         intent.setFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        if (mailId != null && !mailId.trim().isEmpty()) {
+            intent.putExtra(MainActivity.EXTRA_OPEN_MAIL_ID, mailId);
+        }
         PendingIntent contentIntent = PendingIntent.getActivity(context, NOTIFICATION_ID, intent,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
 
@@ -93,5 +104,38 @@ public final class NotificationHelper {
 
     public static void cancelNewMail(Context context) {
         NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID);
+    }
+
+    /** Explains a denied POST_NOTIFICATIONS request and offers system settings. */
+    public static void showPermissionDeniedDialog(Context context) {
+        if (context == null) {
+            return;
+        }
+        new AlertDialog.Builder(context)
+                .setTitle(R.string.notification_permission_denied_title)
+                .setMessage(R.string.notification_permission_denied_message)
+                .setPositiveButton(R.string.notification_open_settings,
+                        (dialog, which) -> openNotificationSettings(context))
+                .setNegativeButton(R.string.action_cancel, null)
+                .show();
+    }
+
+    private static void openNotificationSettings(Context context) {
+        try {
+            Intent intent;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                intent = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS);
+                intent.putExtra(Settings.EXTRA_APP_PACKAGE, context.getPackageName());
+            } else {
+                intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.parse("package:" + context.getPackageName()));
+            }
+            if (!(context instanceof Activity)) {
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            }
+            context.startActivity(intent);
+        } catch (Exception ignored) {
+            // Some OEM builds do not expose a notification settings screen.
+        }
     }
 }

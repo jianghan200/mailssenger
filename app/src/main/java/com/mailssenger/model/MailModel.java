@@ -10,8 +10,9 @@ import java.util.List;
  * <p>{@link #id} is the local primary key (usually the RFC Message-ID,
  * {@link #messageId}). For messages without a Message-ID header, {@code id}
  * is a deterministic synthetic key and {@code messageId} stays empty. The
- * {@code folder}/{@code uid} pair identifies the copy on the IMAP server; local
- * sent mail has {@code uid == -1} until a later Sent-folder sync adopts it.</p>
+ * {@code folder}/{@code uid}/{@code uidValidity} identify the copy on the IMAP
+ * server. Local sent mail has {@code uid == -1} and {@code serverSaved == false}
+ * until the copy is confirmed in the server Sent folder.</p>
  */
 public class MailModel {
 
@@ -19,9 +20,14 @@ public class MailModel {
     private String account = "";
     private String folder = "";
     private long uid = -1;
+    /** IMAP UIDVALIDITY epoch for {@link #uid}; 0 when not known. */
+    private long uidValidity = 0;
+    /** Whether this sent message is known to exist in the server Sent folder. */
+    private boolean serverSaved = false;
 
     private String messageId = "";
     private String fromWho = "";
+    private String replyTo = "";
     private String toWho = "";
     private String ccWho = "";
     private String bccWho = "";
@@ -72,6 +78,22 @@ public class MailModel {
         this.uid = uid;
     }
 
+    public long getUidValidity() {
+        return uidValidity;
+    }
+
+    public void setUidValidity(long uidValidity) {
+        this.uidValidity = uidValidity;
+    }
+
+    public boolean isServerSaved() {
+        return serverSaved;
+    }
+
+    public void setServerSaved(boolean serverSaved) {
+        this.serverSaved = serverSaved;
+    }
+
     public String getMessageId() {
         return messageId == null ? "" : messageId;
     }
@@ -86,6 +108,14 @@ public class MailModel {
 
     public void setFromWho(String fromWho) {
         this.fromWho = fromWho;
+    }
+
+    public String getReplyTo() {
+        return replyTo == null ? "" : replyTo;
+    }
+
+    public void setReplyTo(String replyTo) {
+        this.replyTo = replyTo;
     }
 
     public String getToWho() {

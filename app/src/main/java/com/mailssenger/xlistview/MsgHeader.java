@@ -72,12 +72,12 @@ public class MsgHeader extends LinearLayout {
 			if (mState == STATE_REFRESHING) {
 			}
 			mHintTextView.setVisibility(View.VISIBLE);
-			mHintTextView.setText("显示更多消息");
+			mHintTextView.setText(getContext().getString(R.string.msg_header_show_more));
 			break;
 		case STATE_READY:
 			if (mState != STATE_READY) {
 				mHintTextView.setVisibility(View.VISIBLE);
-				mHintTextView.setText("释放即可显示");
+				mHintTextView.setText(getContext().getString(R.string.msg_header_release_to_show));
 			}
 			break;
 		case STATE_REFRESHING:

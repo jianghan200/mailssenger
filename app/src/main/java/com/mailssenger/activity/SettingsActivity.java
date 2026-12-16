@@ -29,6 +29,7 @@ import com.mailssenger.util.T;
  */
 public class SettingsActivity extends BaseActivity {
 
+    private static final int REQUEST_NOTIFICATIONS = 602;
     private SwitchCompat switchNotifications;
     private SwitchCompat switchSound;
     private SwitchCompat switchBackground;
@@ -124,7 +125,25 @@ public class SettingsActivity extends BaseActivity {
             return;
         }
         ActivityCompat.requestPermissions(this,
-                new String[]{Manifest.permission.POST_NOTIFICATIONS}, 602);
+                new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQUEST_NOTIFICATIONS);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions,
+                                           int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode != REQUEST_NOTIFICATIONS) {
+            return;
+        }
+        boolean granted = grantResults.length > 0
+                && grantResults[0] == PackageManager.PERMISSION_GRANTED;
+        if (!granted) {
+            prefs.setNotificationsEnabled(false);
+            if (switchNotifications.isChecked()) {
+                switchNotifications.setChecked(false);
+            }
+            NotificationHelper.showPermissionDeniedDialog(this);
+        }
     }
 
     private void syncNow() {

@@ -92,7 +92,7 @@ public class AccountStore {
         } catch (Exception e) {
             return false;
         }
-        sp.edit()
+        boolean committed = sp.edit()
                 .putString(K_EMAIL, config.getEmail().trim())
                 .putString(K_PASSWORD, encrypted)
                 .putString(K_IMAP_HOST, config.getImapHost())
@@ -103,7 +103,7 @@ public class AccountStore {
                 .putString(K_SMTP_SECURITY, config.getSmtpSecurity().name())
                 .putBoolean(K_LOCAL_PART, config.isLocalPartUsernames())
                 .commit();
-        return true;
+        return committed;
     }
 
     public void clear() {

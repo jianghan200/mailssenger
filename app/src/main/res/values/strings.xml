@@ -3,7 +3,7 @@
 
     <!-- Common -->
     <string name="time_yesterday">Yesterday</string>
-    <string name="conversation_you_prefix">You: </string>
+    <string name="conversation_you_format">You: %1$s</string>
     <string name="action_save">Save</string>
     <string name="action_cancel">Cancel</string>
     <string name="action_delete">Delete</string>
@@ -154,18 +154,32 @@
     <string name="user_info_chat">Message</string>
 
 
+    <string name="error_stale">This message changed on the server. Refresh your mailbox and try again.</string>
+    <string name="error_session">The account changed while the app was working. Please try again.</string>
     <string name="error_dialog_title">Couldn\'t sign in</string>
     <string name="mail_from_format">From: %1$s</string>
+    <string name="mail_local_only">Sent, but not saved to the server\'s Sent folder.</string>
+    <string name="mail_open_link_title">Open link?</string>
+    <string name="mail_open_link_positive">Open</string>
+    <string name="mail_no_browser">No browser found to open this link.</string>
     <string name="mail_not_found">This message is no longer available.</string>
     <string name="compose_attachments_label">Attachments:</string>
+    <string name="compose_sent_not_saved">Mail sent, but the copy could not be saved to Sent.</string>
     <string name="settings_logout_confirm_positive">Remove</string>
     <string name="settings_logging_out">Signing out…</string>
+
+    <!-- Pull-to-load-more chat header -->
+    <string name="msg_header_show_more">Show more messages</string>
+    <string name="msg_header_release_to_show">Release to show</string>
 
     <!-- Notifications -->
     <string name="notification_channel_new_mail">New mail</string>
     <string name="notification_channel_new_mail_desc">Alerts when new mail arrives in your inbox</string>
     <string name="notification_channel_new_mail_silent">New mail (silent)</string>
     <string name="notification_new_mail_title">You have %1$d new mail</string>
+    <string name="notification_permission_denied_title">Notifications are off</string>
+    <string name="notification_permission_denied_message">Mailssenger needs notification permission to alert you about new mail. You can allow it in system settings.</string>
+    <string name="notification_open_settings">Open settings</string>
     <string name="notification_new_mail_text">Open Mailssenger to read it.</string>
 
     <!-- Base app + reused legacy names -->

@@ -67,26 +67,28 @@ public final class MailParser {
             }
             return;
         }
-        if (isMime(part, "message/rfc822")) {
+        if (isMime(part, "message/rfc822") && !isAttachmentLeaf(part, disposition)) {
+            // An inline encapsulated message contributes its own body; an
+            // attached .eml file is a leaf attachment handled below.
             Object value = contentOrNull(part);
             if (value instanceof Part) {
                 collect((Part) value, out);
+                return;
             }
-            return;
         }
 
-        boolean isPlain = isMime(part, "text/plain");
-        boolean isHtml = isMime(part, "text/html");
-        boolean isTextBody = (isPlain || isHtml) && !Part.ATTACHMENT.equalsIgnoreCase(disposition);
-
-        if (isTextBody) {
-            String text = safeReadText(part);
-            if (isPlain) {
-                out.plain = join(out.plain, text);
-            } else {
-                out.html = join(out.html, text);
+        if (!isAttachmentLeaf(part, disposition)) {
+            boolean isPlain = isMime(part, "text/plain");
+            boolean isHtml = isMime(part, "text/html");
+            if (isPlain || isHtml) {
+                String text = safeReadText(part);
+                if (isPlain) {
+                    out.plain = join(out.plain, text);
+                } else {
+                    out.html = join(out.html, text);
+                }
+                return;
             }
-            return;
         }
 
         AttachmentInfo info = new AttachmentInfo();
@@ -99,6 +101,36 @@ public final class MailParser {
             info.size = -1;
         }
         out.attachments.add(info);
+    }
+
+    /**
+     * True for leaves that are files rather than displayable message bodies:
+     * explicit attachments, anything carrying a filename, and non-text parts.
+     * Inline {@code message/rfc822} without a filename is traversed instead.
+     */
+    private static boolean isAttachmentLeaf(Part part, String disposition) {
+        if (Part.ATTACHMENT.equalsIgnoreCase(disposition)) {
+            return true;
+        }
+        if (hasFileName(part)) {
+            return true;
+        }
+        if (isMime(part, "text/plain") || isMime(part, "text/html")) {
+            return false;
+        }
+        if (isMime(part, "message/rfc822")) {
+            return false;
+        }
+        return true;
+    }
+
+    private static boolean hasFileName(Part part) {
+        try {
+            String name = part.getFileName();
+            return name != null && !name.trim().isEmpty();
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     /**
@@ -136,18 +168,13 @@ public final class MailParser {
             }
             return null;
         }
-        if (isMime(part, "message/rfc822")) {
+        if (isMime(part, "message/rfc822") && !isAttachmentLeaf(part, disposition)) {
             Object value = contentOrNull(part);
             if (value instanceof Part) {
                 return findAttachment((Part) value, counter, target);
             }
-            return null;
         }
-
-        boolean isPlain = isMime(part, "text/plain");
-        boolean isHtml = isMime(part, "text/html");
-        boolean isTextBody = (isPlain || isHtml) && !Part.ATTACHMENT.equalsIgnoreCase(disposition);
-        if (isTextBody) {
+        if (!isAttachmentLeaf(part, disposition)) {
             return null;
         }
         int index = counter[0]++;
@@ -202,6 +229,9 @@ public final class MailParser {
                     writer.write(buffer, 0, read);
                 }
                 return writer.toString();
+            }
+            if (value instanceof byte[]) {
+                return new String((byte[]) value, charsetOf(part));
             }
             if (value instanceof InputStream) {
                 return readStream((InputStream) value, charsetOf(part));
@@ -350,25 +380,24 @@ public final class MailParser {
         return text == null ? "" : text.trim();
     }
 
-    /** First address that is not the mailbox owner; falls back to the first address. */
+    /**
+     * First address that is not the mailbox owner, or an empty string if every
+     * address is the owner. Callers decide how to fall back to self.
+     */
     public static String firstNonSelfAddress(Address[] addresses, String selfEmail) {
         if (addresses == null) {
             return "";
         }
-        String first = "";
         for (Address address : addresses) {
             String email = addressOnly(address);
             if (email.isEmpty()) {
                 continue;
             }
-            if (first.isEmpty()) {
-                first = email;
-            }
             if (selfEmail == null || !email.equalsIgnoreCase(selfEmail.trim())) {
                 return email;
             }
         }
-        return first;
+        return "";
     }
 
     public static boolean isSelf(Address[] addresses, String selfEmail) {

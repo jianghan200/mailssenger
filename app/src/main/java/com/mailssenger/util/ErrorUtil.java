@@ -21,6 +21,12 @@ public final class ErrorUtil {
         if (MailRepository.ERR_CONFIG.equals(code)) {
             return context.getString(R.string.error_config);
         }
+        if (MailRepository.ERR_STALE.equals(code)) {
+            return context.getString(R.string.error_stale);
+        }
+        if (MailRepository.ERR_SESSION.equals(code)) {
+            return context.getString(R.string.error_session);
+        }
         String clean = detail == null ? "" : detail.trim();
         if (!clean.isEmpty()) {
             return context.getString(R.string.error_unknown, clean);

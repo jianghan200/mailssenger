@@ -1,0 +1,198 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <!-- Common -->
+    <string name="time_yesterday">昨天</string>
+    <string name="conversation_you_format">你：%1$s</string>
+    <string name="action_save">保存</string>
+    <string name="action_cancel">取消</string>
+    <string name="action_delete">删除</string>
+    <string name="action_ok">确定</string>
+
+    <!-- Errors -->
+    <string name="error_auth">登录失败。请检查邮箱地址和密码。\nGmail、QQ 邮箱、163/126 和 iCloud 需要使用应用专用密码或授权码，而不是账号登录密码。</string>
+    <string name="error_network">无法连接邮件服务器。请检查网络连接和服务器设置。</string>
+    <string name="error_config">账号缺少服务器设置或尚未登录。请重新登录。</string>
+    <string name="error_unknown">出现问题：%1$s</string>
+    <string name="error_unknown_empty">出现问题。</string>
+    <string name="error_login_missing">请输入邮箱地址和密码。</string>
+    <string name="error_login_invalid_email">请输入有效的邮箱地址。</string>
+    <string name="error_login_missing_server">请填写 IMAP 和 SMTP 服务器，或使用可识别的邮箱服务商。</string>
+    <string name="error_login_port">端口必须是 1 到 65535 之间的数字。</string>
+    <string name="error_stale">服务器上的这封邮件已发生变化，请刷新邮箱后重试。</string>
+    <string name="error_session">操作期间账户发生了变化，请重试。</string>
+    <string name="error_dialog_title">无法登录</string>
+
+    <!-- Login -->
+    <string name="login_title">添加邮箱</string>
+    <string name="login_subtitle">支持学校邮箱、Gmail、163、QQ 或任意 IMAP/SMTP 邮箱。</string>
+    <string name="login_provider_hint_known">已识别 %1$s，将自动填写 IMAP 和 SMTP 设置。</string>
+    <string name="login_provider_hint_unknown">未识别此邮箱服务商，请在下方填写 IMAP 和 SMTP 服务器。</string>
+    <string name="login_advanced_toggle_show">高级 IMAP/SMTP 设置</string>
+    <string name="login_advanced_toggle_hide">隐藏高级设置</string>
+    <string name="login_imap_host">IMAP 服务器</string>
+    <string name="login_smtp_host">SMTP 服务器</string>
+    <string name="login_host_hint">例如 imap.example.com</string>
+    <string name="login_port_hint">端口</string>
+    <string name="login_security_ssl">SSL/TLS</string>
+    <string name="login_security_starttls">STARTTLS</string>
+    <string name="login_security_none">无</string>
+    <string name="login_advanced_local_part">使用不含 @域名 的用户名登录（部分学校服务器）</string>
+    <string name="login_help_tip">提示：\n• Gmail、QQ 邮箱、163/126 和 iCloud 需要使用应用专用密码或授权码，而不是账号密码。\n• Microsoft 365 / Outlook 可能需要 OAuth，本版本暂不支持。如果你的组织仍允许密码登录，请使用手动设置。\n• 密码使用 Android Keystore 加密保存在本机，绝不会写入日志。</string>
+    <string name="login_connecting">正在检查邮件服务器…</string>
+    <string name="login_success">邮箱已添加，正在同步邮件…</string>
+
+    <!-- Main -->
+    <string name="menu_search">搜索</string>
+    <string name="menu_compose">撰写</string>
+    <string name="menu_refresh">检查邮件</string>
+    <string name="menu_contacts">联系人</string>
+    <string name="menu_settings">设置</string>
+    <string name="menu_new_mail">新邮件</string>
+    <string name="menu_add_contact">添加联系人</string>
+    <string name="sync_checking">正在检查新邮件…</string>
+    <string name="sync_up_to_date">邮件已是最新。</string>
+    <string name="sync_new_mail">收到 %1$d 封新邮件。</string>
+    <string name="sync_failed">无法检查邮件。</string>
+    <string name="add_contact_title">添加联系人</string>
+    <string name="add_contact_name_hint">姓名</string>
+    <string name="add_contact_email_hint">邮箱地址</string>
+    <string name="add_contact_invalid">请输入有效的邮箱地址。</string>
+    <string name="add_contact_success">联系人已保存。</string>
+    <string name="delete_mail_confirm">同时从服务器删除这封邮件吗？</string>
+    <string name="delete_mail_success">邮件已删除。</string>
+    <string name="delete_mail_failed">无法删除该邮件。</string>
+
+    <!-- Chat -->
+    <string name="chat_input_hint">写一条消息…</string>
+    <string name="chat_send">发送</string>
+    <string name="chat_compose_full">写完整邮件</string>
+    <string name="chat_empty">与该联系人还没有邮件。在下方输入即可发出第一封邮件。</string>
+    <string name="chat_default_subject">来自 Mailssenger 的问候</string>
+    <string name="chat_sending">正在发送…</string>
+    <string name="bubble_attachments">📎 %1$d</string>
+
+    <!-- Compose -->
+    <string name="compose_title_new">新邮件</string>
+    <string name="compose_title_reply">回复</string>
+    <string name="compose_title_reply_all">全部回复</string>
+    <string name="compose_title_forward">转发</string>
+    <string name="compose_to">收件人</string>
+    <string name="compose_cc">抄送</string>
+    <string name="compose_bcc">密送</string>
+    <string name="compose_subject">主题</string>
+    <string name="compose_body_hint">写点什么…</string>
+    <string name="compose_attach">添加附件</string>
+    <string name="compose_send">发送</string>
+    <string name="compose_sending">正在发送邮件…</string>
+    <string name="compose_to_required">请至少填写一个收件人。</string>
+    <string name="compose_invalid_address">邮箱地址格式有误。</string>
+    <string name="compose_attachment_too_large">附件过大，总大小不能超过 15 MB。</string>
+    <string name="compose_attachment_failed">无法读取所选附件。</string>
+    <string name="compose_sent">邮件已发送。</string>
+    <string name="compose_send_failed">邮件发送失败。</string>
+    <string name="compose_quote_intro">在 %1$s，%2$s 写道：</string>
+    <string name="compose_forward_header">---------- 转发的邮件 ----------\n发件人：%1$s\n日期：%2$s\n主题：%3$s\n收件人：%4$s\n\n</string>
+    <string name="compose_attachments_label">附件：</string>
+    <string name="compose_sent_not_saved">邮件已发送，但未能保存到“已发送”。</string>
+
+    <!-- Mail detail -->
+    <string name="mail_screen_title">邮件</string>
+    <string name="mail_no_subject">（无主题）</string>
+    <string name="mail_no_content">（此邮件没有正文。）</string>
+    <string name="mail_from_format">发件人：%1$s</string>
+    <string name="mail_to_format">收件人：%1$s</string>
+    <string name="mail_cc_format">抄送：%1$s</string>
+    <string name="mail_bcc_format">密送：%1$s</string>
+    <string name="mail_attachments_heading">附件</string>
+    <string name="mail_reply">回复</string>
+    <string name="mail_reply_all">全部回复</string>
+    <string name="mail_forward">转发</string>
+    <string name="mail_mark_unread">标记为未读</string>
+    <string name="mail_mark_read">标记为已读</string>
+    <string name="mail_delete">删除</string>
+    <string name="mail_attachment_downloading">正在下载附件…</string>
+    <string name="mail_attachment_open_failed">无法下载该附件。</string>
+    <string name="mail_attachment_no_app">此设备上没有可打开该附件的应用。</string>
+    <string name="mail_attachment_chooser">打开附件</string>
+    <string name="mail_local_only">邮件已发出，但未能保存到服务器的“已发送”文件夹。</string>
+    <string name="mail_open_link_title">打开链接？</string>
+    <string name="mail_open_link_positive">打开</string>
+    <string name="mail_no_browser">没有可打开此链接的浏览器。</string>
+    <string name="mail_not_found">这封邮件已不存在。</string>
+
+    <!-- Contacts -->
+    <string name="contacts_title">联系人</string>
+    <string name="contacts_search_hint">搜索联系人</string>
+    <string name="contacts_empty">还没有联系人。收发邮件后会自动添加，也可以通过菜单手动添加。</string>
+
+    <!-- Search -->
+    <string name="search_screen_title">搜索</string>
+    <string name="search_screen_hint">搜索邮件和联系人</string>
+    <string name="search_status_empty">搜索主题、联系人或正文。</string>
+    <string name="search_status_no_results">没有找到“%1$s”的相关结果。</string>
+    <string name="search_status_results">共 %1$d 条结果</string>
+    <string name="search_result_mail_from">邮件 · 发件人 %1$s</string>
+    <string name="search_result_mail_to">邮件 · 收件人 %1$s</string>
+    <string name="search_result_contact">联系人 · %1$s</string>
+
+    <!-- Settings -->
+    <string name="settings_title">设置</string>
+    <string name="settings_account_heading">账户</string>
+    <string name="settings_imap_format">IMAP  %1$s:%2$d（%3$s）</string>
+    <string name="settings_smtp_format">SMTP  %1$s:%2$d（%3$s）</string>
+    <string name="settings_sync_now">立即检查邮件</string>
+    <string name="settings_logout">移除账户并退出登录</string>
+    <string name="settings_notifications_heading">通知</string>
+    <string name="settings_notifications_title">新邮件通知</string>
+    <string name="settings_notifications_summary">收到新邮件时显示通知。</string>
+    <string name="settings_sound_title">声音与振动</string>
+    <string name="settings_sound_summary">为新邮件通知启用声音和振动。</string>
+    <string name="settings_background_title">后台同步</string>
+    <string name="settings_background_summary">设备联网且电量允许时，大约每 15 分钟检查一次邮件。</string>
+    <string name="settings_avatars_title">显示我的头像</string>
+    <string name="settings_avatars_summary">在聊天中显示自己发送消息旁的头像。</string>
+    <string name="settings_about_heading">关于</string>
+    <string name="settings_version_format">版本 %1$s</string>
+    <string name="settings_about_body">Mailssenger 是一款聊天式邮件客户端，直接通过 IMAP 和 SMTP 连接你的邮箱服务商，中间没有 Mailssenger 服务器。邮件只保存在本机和你的邮件服务器上。</string>
+    <string name="settings_credit">原应用由 Han Jiang 于 2013 年创建，2026 年为现代 Android 重新实现。</string>
+    <string name="settings_logout_confirm_title">移除账户？</string>
+    <string name="settings_logout_confirm_text">保存的密码、缓存的邮件和已下载的附件将从此设备移除，不会改动服务器上的邮箱。</string>
+    <string name="settings_logout_failed">无法退出登录。</string>
+    <string name="settings_logout_confirm_positive">移除</string>
+    <string name="settings_logging_out">正在退出…</string>
+
+    <!-- Contact profile -->
+    <string name="user_info_title">联系人</string>
+    <string name="user_info_chat">发消息</string>
+
+    <!-- Pull-to-load-more chat header -->
+    <string name="msg_header_show_more">显示更多消息</string>
+    <string name="msg_header_release_to_show">释放即可显示</string>
+
+    <!-- Notifications -->
+    <string name="notification_channel_new_mail">新邮件</string>
+    <string name="notification_channel_new_mail_desc">收件箱收到新邮件时提醒</string>
+    <string name="notification_channel_new_mail_silent">新邮件（静音）</string>
+    <string name="notification_new_mail_title">你有 %1$d 封新邮件</string>
+    <string name="notification_permission_denied_title">通知已关闭</string>
+    <string name="notification_permission_denied_message">Mailssenger 需要通知权限才能提醒你新邮件。你可以在系统设置中允许通知。</string>
+    <string name="notification_open_settings">打开系统设置</string>
+    <string name="notification_new_mail_text">打开 Mailssenger 查看。</string>
+
+    <!-- Base app + reused legacy names -->
+    <string name="app_name">Mailssenger</string>
+    <string name="login">添加邮箱账户</string>
+    <string name="signin_label_email">邮箱地址</string>
+    <string name="signin_password">密码 / 应用专用密码</string>
+    <string name="net_error_tip">无网络连接，点击打开网络设置。</string>
+    <string name="no_chat">还没有会话。\n点击“撰写”写邮件。</string>
+
+    <!-- XListView pull-to-refresh labels -->
+    <string name="xlistview_header_hint_normal">下拉刷新</string>
+    <string name="xlistview_header_hint_ready">释放刷新</string>
+    <string name="xlistview_header_hint_loading">正在刷新</string>
+    <string name="xlistview_header_last_time">上次更新：</string>
+    <string name="xlistview_footer_hint_normal">加载更多</string>
+    <string name="xlistview_footer_hint_ready">释放加载更多</string>
+</resources>

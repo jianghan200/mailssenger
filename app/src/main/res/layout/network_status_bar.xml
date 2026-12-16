@@ -27,6 +27,7 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginRight="4.0dip"
-        android:src="@drawable/net_warning_redirect" />
+        android:src="@drawable/net_warning_redirect"
+        android:contentDescription="@null" />
 
 </LinearLayout>

@@ -26,6 +26,7 @@ import com.mailssenger.util.T;
  */
 public class MainActivity extends BaseActivity {
 
+    public static final String EXTRA_OPEN_MAIL_ID = "open_mail_id";
     private static final int REQUEST_NOTIFICATIONS = 501;
     private static final long AUTO_SYNC_STALE_MS = 5 * 60 * 1000L;
 
@@ -59,6 +60,7 @@ public class MainActivity extends BaseActivity {
         }
         loadConversations();
         NotificationHelper.cancelNewMail(this);
+        openMailFromIntent(getIntent());
         maybeAskNotificationPermission();
         long lastSync = prefs.getLastSyncTime();
         if (!syncing && (lastSync == 0
@@ -69,6 +71,52 @@ public class MainActivity extends BaseActivity {
 
     private void loadConversations() {
         adapter.setData(repository.getConversations());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if (repository != null && repository.isLoggedIn()) {
+            openMailFromIntent(intent);
+        }
+    }
+
+    /**
+     * A notification tap carries the id of the newest unread message. Open it
+     * directly; the notification is removed from the shade in onResume.
+     */
+    private void openMailFromIntent(Intent intent) {
+        if (intent == null) {
+            return;
+        }
+        String mailId = intent.getStringExtra(EXTRA_OPEN_MAIL_ID);
+        if (mailId == null || mailId.trim().isEmpty()) {
+            return;
+        }
+        intent.removeExtra(EXTRA_OPEN_MAIL_ID);
+        if (repository.getMail(mailId) == null) {
+            T.showShort(this, R.string.mail_not_found);
+            return;
+        }
+        MailContentActivity.start(this, mailId);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions,
+                                           int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode != REQUEST_NOTIFICATIONS) {
+            return;
+        }
+        boolean granted = grantResults.length > 0
+                && grantResults[0] == PackageManager.PERMISSION_GRANTED;
+        if (!granted) {
+            // The notification toggle must not stay ON while the system blocks
+            // alerts. The user can turn it on again from Settings to retry.
+            prefs.setNotificationsEnabled(false);
+            NotificationHelper.showPermissionDeniedDialog(this);
+        }
     }
 
     private void maybeAskNotificationPermission() {

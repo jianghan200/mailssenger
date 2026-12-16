@@ -137,28 +137,37 @@ public class SendMailActivity extends BaseActivity {
         Address[] to = MailParser.parseAddresses(source.getToWho());
         Address[] cc = MailParser.parseAddresses(source.getCcWho());
 
-        String replyTarget;
+        Address[] replyTo = MailParser.parseAddresses(source.getReplyTo());
+        String replyTarget = "";
         if (source.isOutgoing()) {
             replyTarget = MailParser.firstNonSelfAddress(to, self);
             if (replyTarget.isEmpty()) {
                 replyTarget = MailParser.firstNonSelfAddress(cc, self);
             }
         } else {
-            replyTarget = MailParser.firstNonSelfAddress(from, self);
+            // RFC 5322 Reply-To overrides From for replies. Reply-all includes
+            // both the Reply-To target and the original From/Cc participants.
+            replyTarget = MailParser.firstNonSelfAddress(replyTo, self);
+            if (replyTarget.isEmpty()) {
+                replyTarget = MailParser.firstNonSelfAddress(from, self);
+            }
         }
         if (replyTarget.isEmpty()) {
             replyTarget = source.getPeerEmail();
         }
-        if (!replyTarget.isEmpty()) {
-            toEt.setText(replyTarget);
-        }
 
-        if (mode == ComposeMode.REPLY_ALL) {
-            Set<String> ccSet = new LinkedHashSet<>();
-            addRecipients(ccSet, to, self, replyTarget);
-            addRecipients(ccSet, cc, self, replyTarget);
-            if (!ccSet.isEmpty()) {
-                ccEt.setText(joinAddresses(ccSet));
+        if (mode != ComposeMode.FORWARD) {
+            if (!replyTarget.isEmpty()) {
+                toEt.setText(replyTarget);
+            }
+            if (mode == ComposeMode.REPLY_ALL) {
+                Set<String> ccSet = new LinkedHashSet<>();
+                addRecipients(ccSet, from, self, replyTarget);
+                addRecipients(ccSet, to, self, replyTarget);
+                addRecipients(ccSet, cc, self, replyTarget);
+                if (!ccSet.isEmpty()) {
+                    ccEt.setText(joinAddresses(ccSet));
+                }
             }
         }
 
@@ -210,6 +219,9 @@ public class SendMailActivity extends BaseActivity {
 
     private static String withSubjectPrefix(String subject, String prefix) {
         if (subject.regionMatches(true, 0, prefix, 0, prefix.length())) {
+            return subject;
+        }
+        if ("Fwd:".equals(prefix) && subject.regionMatches(true, 0, "Fw:", 0, 3)) {
             return subject;
         }
         return subject.isEmpty() ? prefix : prefix + " " + subject;
@@ -444,7 +456,8 @@ public class SendMailActivity extends BaseActivity {
                     return;
                 }
                 if (result.success) {
-                    T.showShort(this, R.string.compose_sent);
+                    T.showShort(this, result.serverSaved
+                            ? R.string.compose_sent : R.string.compose_sent_not_saved);
                     finish();
                 } else {
                     sendBtn.setEnabled(true);

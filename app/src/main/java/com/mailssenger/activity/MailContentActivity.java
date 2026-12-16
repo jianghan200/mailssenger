@@ -7,8 +7,11 @@ import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
 import android.text.format.Formatter;
 import android.text.method.LinkMovementMethod;
+import android.text.style.URLSpan;
 import android.view.Menu;
 import android.view.MenuItem;
 import android.view.View;
@@ -74,6 +77,7 @@ public class MailContentActivity extends BaseActivity {
         TextView from = findViewById(R.id.info_content_from);
         TextView time = findViewById(R.id.info_content_time);
         TextView recipients = findViewById(R.id.info_content_recipients);
+        TextView localNote = findViewById(R.id.info_content_local_note);
         TextView content = findViewById(R.id.info_content_main_text);
         LinearLayout attachmentsContainer = findViewById(R.id.info_content_attachments_container);
         LinearLayout attachmentsList = findViewById(R.id.info_content_attachments);
@@ -106,15 +110,21 @@ public class MailContentActivity extends BaseActivity {
             recipients.setText(recipientText);
         }
 
+        if (mail.isOutgoing() && !mail.isServerSaved()) {
+            localNote.setVisibility(View.VISIBLE);
+        } else {
+            localNote.setVisibility(View.GONE);
+        }
+
         String bodyText = mail.getContent();
         if (bodyText.trim().isEmpty() && !mail.getHtml().trim().isEmpty()) {
-            content.setText(HtmlCompat.fromHtml(mail.getHtml(), HtmlCompat.FROM_HTML_MODE_LEGACY));
+            setSafeHtml(content, HtmlCompat.fromHtml(mail.getHtml(),
+                    HtmlCompat.FROM_HTML_MODE_LEGACY));
         } else if (bodyText.trim().isEmpty()) {
             content.setText(R.string.mail_no_content);
         } else {
             content.setText(bodyText);
         }
-        content.setMovementMethod(LinkMovementMethod.getInstance());
 
         attachmentsList.removeAllViews();
         if (mail.getAttachments().isEmpty()) {
@@ -136,6 +146,61 @@ public class MailContentActivity extends BaseActivity {
                 row.setOnClickListener(v -> openAttachment(info));
                 attachmentsList.addView(row);
             }
+        }
+    }
+
+    /**
+     * Replaces HtmlCompat's URLSpans with spans that ask before leaving the
+     * app. This keeps message content from launching arbitrary external apps
+     * or URLs on a single accidental tap.
+     */
+    private void setSafeHtml(TextView view, CharSequence html) {
+        if (!(html instanceof Spanned)) {
+            view.setText(html);
+            return;
+        }
+        SpannableStringBuilder builder = new SpannableStringBuilder(html);
+        URLSpan[] spans = builder.getSpans(0, builder.length(), URLSpan.class);
+        for (URLSpan span : spans) {
+            int start = builder.getSpanStart(span);
+            int end = builder.getSpanEnd(span);
+            int flags = builder.getSpanFlags(span);
+            if (start < 0 || end <= start) {
+                continue;
+            }
+            builder.removeSpan(span);
+            builder.setSpan(new ConfirmUrlSpan(span.getURL()), start, end, flags);
+        }
+        view.setText(builder);
+        view.setMovementMethod(LinkMovementMethod.getInstance());
+    }
+
+    private final class ConfirmUrlSpan extends URLSpan {
+        ConfirmUrlSpan(String url) {
+            super(url);
+        }
+
+        @Override
+        public void onClick(View widget) {
+            final String url = getURL();
+            new AlertDialog.Builder(MailContentActivity.this)
+                    .setTitle(R.string.mail_open_link_title)
+                    .setMessage(url)
+                    .setPositiveButton(R.string.mail_open_link_positive,
+                            (dialog, which) -> openExternalLink(url))
+                    .setNegativeButton(R.string.action_cancel, null)
+                    .show();
+        }
+    }
+
+    private void openExternalLink(String url) {
+        try {
+            Intent view = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+            startActivity(view);
+        } catch (ActivityNotFoundException e) {
+            T.showShort(this, R.string.mail_no_browser);
+        } catch (Exception e) {
+            T.showShort(this, R.string.mail_no_browser);
         }
     }
 

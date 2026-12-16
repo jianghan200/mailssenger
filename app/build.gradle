@@ -57,7 +57,6 @@ android {
 dependencies {
     implementation platform('org.jetbrains.kotlin:kotlin-bom:1.8.22')
     implementation 'androidx.appcompat:appcompat:1.7.0'
-    implementation 'androidx.drawerlayout:drawerlayout:1.2.0'
     implementation 'androidx.work:work-runtime:2.10.0'
     implementation 'com.google.code.gson:gson:2.11.0'
     implementation 'com.sun.mail:android-mail:1.6.7'
@@ -65,4 +64,5 @@ dependencies {
 
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'com.icegreen:greenmail:1.6.15'
+    testImplementation 'org.robolectric:robolectric:4.14.1'
 }

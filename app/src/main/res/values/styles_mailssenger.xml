@@ -19,7 +19,8 @@
 
 <resources>
 
-    <style name="Theme.Mailssenger" parent="@style/Theme.AppCompat.Light.DarkActionBar">
+    <style name="Base.Theme.Mailssenger" parent="@style/Theme.AppCompat.Light.DarkActionBar">
+        <item name="colorAccent">@color/app_main_color</item>
         <item name="actionBarItemBackground">@drawable/selectable_background_mailssenger</item>
         <item name="popupMenuStyle">@style/PopupMenu.Mailssenger</item>
         <item name="dropDownListViewStyle">@style/DropDownListView.Mailssenger</item>
@@ -32,6 +33,8 @@
                 <!-- Light.DarkActionBar specific -->
         <item name="actionBarWidgetTheme">@style/Theme.Mailssenger.Widget</item>
     </style>
+    <style name="Theme.Mailssenger" parent="Base.Theme.Mailssenger" />
+
     <style name="ActionBar.Solid.Mailssenger" parent="@style/Widget.AppCompat.Light.ActionBar.Solid.Inverse">
         <item name="background">@drawable/ab_solid_mailssenger</item>
         <item name="backgroundStacked">@drawable/ab_stacked_solid_mailssenger</item>

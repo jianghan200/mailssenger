@@ -74,10 +74,9 @@ public class RecentAdapter extends BaseAdapter {
         if (snippet == null || snippet.trim().isEmpty()) {
             snippet = item.getLastSubject();
         }
-        if (item.isLastOutgoing()) {
-            snippet = context.getString(R.string.conversation_you_prefix) + snippet;
-        }
-        holder.message.setText(snippet);
+        String display = item.isLastOutgoing()
+                ? context.getString(R.string.conversation_you_format, snippet) : snippet;
+        holder.message.setText(display);
         holder.image.setImageResource(AvatarUtil.avatarFor(item.getPeerEmail()));
 
         if (item.getUnreadCount() > 0) {

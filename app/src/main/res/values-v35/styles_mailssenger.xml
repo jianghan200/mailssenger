@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+      Android 15 enforces edge-to-edge for apps targeting API 35. This legacy
+      screen set positions content below an AppCompat ActionBar without inset
+      handling, so opt out for now; a future release can draw edge-to-edge and
+      consume WindowInsets instead.
+    -->
+    <style name="Theme.Mailssenger" parent="Base.Theme.Mailssenger">
+        <item name="android:windowOptOutEdgeToEdgeEnforcement">true</item>
+    </style>
+</resources>

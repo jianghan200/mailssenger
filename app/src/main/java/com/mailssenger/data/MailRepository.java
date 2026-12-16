@@ -41,6 +41,8 @@ public class MailRepository {
     public static final String ERR_AUTH = "auth";
     public static final String ERR_NETWORK = "network";
     public static final String ERR_CONFIG = "config";
+    public static final String ERR_STALE = "stale";
+    public static final String ERR_SESSION = "session";
     public static final String ERR_UNKNOWN = "unknown";
 
     public interface Callback<T> {
@@ -59,10 +61,13 @@ public class MailRepository {
     public static class SyncResult extends OpResult {
         public int newInbox;
         public int newUnread;
+        /** Newest incoming unread message from this sync, for notification tap-through. */
+        public String newestUnreadNewMailId = "";
     }
 
     public static class SendResult extends OpResult {
         public String mailId = "";
+        public boolean serverSaved = true;
     }
 
     public static class AttachmentResult extends OpResult {
@@ -79,13 +84,26 @@ public class MailRepository {
     private final Prefs prefs;
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    /**
+     * Guards short SQLite commits and the account generation counter. Network
+     * calls never run while this is held. It is separate from the executor
+     * because the WorkManager worker calls syncNow on its own thread.
+     */
+    private final Object dataLock = new Object();
+    private long accountGeneration = 0;
+    private long seenVersion = 0;
 
     public MailRepository(Context context) {
+        this(context, new AccountStore(context));
+    }
+
+    /** Test seam: lets JVM tests supply an account store without Android Keystore. */
+    MailRepository(Context context, AccountStore accountStore) {
         this.context = context.getApplicationContext();
         this.dbHelper = new DbHelper(this.context);
         this.mailDao = new MailDao(this.context, dbHelper);
         this.contactDao = new ContactDao(dbHelper);
-        this.accountStore = new AccountStore(this.context);
+        this.accountStore = accountStore;
         this.prefs = new Prefs(this.context);
     }
 
@@ -125,11 +143,15 @@ public class MailRepository {
             // Verify before touching any existing local data: a typo must not
             // destroy a working account's cached mail.
             MailClient.verify(config);
-            clearLocalData();
-            if (!accountStore.saveAccount(config)) {
-                result.code = ERR_CONFIG;
-                result.detail = "Could not store the password securely";
-                return result;
+            synchronized (dataLock) {
+                accountGeneration++;
+                seenVersion++;
+                clearLocalDataLocked();
+                if (!accountStore.saveAccount(config)) {
+                    result.code = ERR_CONFIG;
+                    result.detail = "Could not store the password securely";
+                    return result;
+                }
             }
             SyncScheduler.scheduleIfEnabled(context);
             result.success = true;
@@ -141,8 +163,15 @@ public class MailRepository {
     }
 
     public void logoutAsync(Callback<OpResult> callback) {
-        SyncScheduler.cancel(context);
-        NotificationHelper.cancelNewMail(context);
+        // Bump the generation while holding the data lock. An in-flight worker
+        // sync will then discard its fetched result instead of writing after
+        // logout or posting a notification for the old account.
+        synchronized (dataLock) {
+            accountGeneration++;
+            seenVersion++;
+            SyncScheduler.cancel(context);
+            NotificationHelper.cancelNewMail(context);
+        }
         executor.execute(() -> {
             OpResult result = new OpResult();
             try {
@@ -157,13 +186,21 @@ public class MailRepository {
     }
 
     /**
-     * Removes the saved account, cached mails, contacts and downloaded
-     * attachment files. Used on logout and before saving a new account.
+     * Removes the saved account, cached mails, contacts, folder epochs,
+     * tombstones and downloaded attachment files.
      */
     private void clearLocalData() {
+        synchronized (dataLock) {
+            clearLocalDataLocked();
+        }
+    }
+
+    private void clearLocalDataLocked() {
         accountStore.clear();
         mailDao.clear();
         contactDao.clear();
+        mailDao.clearFolderStates();
+        mailDao.clearTombstones();
         prefs.setLastSyncTime(0L);
         deleteRecursively(attachmentsRoot());
     }
@@ -182,39 +219,83 @@ public class MailRepository {
     }
 
     public synchronized SyncResult syncNow(boolean notifyOnNew) {
-        SyncResult result = doSync();
+        long generation;
+        synchronized (dataLock) {
+            generation = accountGeneration;
+        }
+        SyncResult result = doSync(generation);
         if (result.success && notifyOnNew && result.newUnread > 0) {
-            NotificationHelper.notifyNewMail(context, result.newUnread);
+            synchronized (dataLock) {
+                // Logout/login may have happened while the network call ran.
+                if (generation == accountGeneration && accountStore.isLoggedIn()) {
+                    NotificationHelper.notifyNewMail(context, result.newUnread,
+                            result.newestUnreadNewMailId);
+                }
+            }
         }
         return result;
     }
 
-    private SyncResult doSync() {
+    private static SyncResult sessionChanged(SyncResult result) {
+        result.success = false;
+        result.code = ERR_SESSION;
+        result.detail = "Account changed during sync";
+        return result;
+    }
+
+    private SyncResult doSync(long generation) {
         SyncResult result = new SyncResult();
-        AccountConfig account = accountStore.getAccount();
-        if (account == null || account.getPassword().isEmpty()) {
-            result.code = ERR_CONFIG;
-            result.detail = "Not signed in";
-            return result;
+        AccountConfig account;
+        Set<String> knownIds;
+        long seenVersionAtStart;
+        synchronized (dataLock) {
+            if (generation != accountGeneration) {
+                return sessionChanged(result);
+            }
+            account = accountStore.getAccount();
+            if (account == null || account.getPassword().isEmpty()) {
+                result.code = ERR_CONFIG;
+                result.detail = "Not signed in";
+                return result;
+            }
+            knownIds = new HashSet<>(mailDao.getAllIds());
+            seenVersionAtStart = seenVersion;
         }
-        Set<String> knownIds = new HashSet<>(mailDao.getAllIds());
         try {
             MailClient.FetchResult inbox = MailClient.fetchFolder(account,
                     MailClient.FolderType.INBOX, MailClient.DEFAULT_INBOX_LIMIT, knownIds);
-            int[] counts = processFetch(inbox, account, knownIds);
-            result.newInbox = counts[0];
-            result.newUnread = counts[1];
+            synchronized (dataLock) {
+                if (generation != accountGeneration) {
+                    return sessionChanged(result);
+                }
+                // If the user marked mail read while we were fetching, keep
+                // that local intent; the next sync reconciles with the server.
+                boolean preserveSeen = seenVersion != seenVersionAtStart;
+                processFetch(inbox, account, knownIds, MailClient.FolderType.INBOX,
+                        result, preserveSeen);
+            }
 
             try {
                 MailClient.FetchResult sent = MailClient.fetchFolder(account,
                         MailClient.FolderType.SENT, MailClient.DEFAULT_SENT_LIMIT, knownIds);
-                processFetch(sent, account, knownIds);
+                synchronized (dataLock) {
+                    if (generation != accountGeneration) {
+                        return sessionChanged(result);
+                    }
+                    processFetch(sent, account, knownIds, MailClient.FolderType.SENT,
+                            result, false);
+                }
             } catch (Exception ignored) {
                 // A provider may expose no Sent folder / disallow selecting it.
                 // The inbox sync is still valid and is not failed for this.
             }
 
-            prefs.setLastSyncTime(System.currentTimeMillis());
+            synchronized (dataLock) {
+                if (generation != accountGeneration) {
+                    return sessionChanged(result);
+                }
+                prefs.setLastSyncTime(System.currentTimeMillis());
+            }
             result.success = true;
         } catch (Exception e) {
             result.code = MailClient.classifyError(e);
@@ -224,27 +305,49 @@ public class MailRepository {
     }
 
     /**
-     * Persists one folder fetch. Returns {new inbox message count, new unread
-     * inbox count}; the second value is only meaningful for INBOX.
+     * Persists one folder fetch and updates {@code sync} counts. Must be called
+     * while holding {@link #dataLock}.
      */
-    private int[] processFetch(MailClient.FetchResult fetch, AccountConfig account,
-                               Set<String> knownIds) {
-        int[] counts = new int[2];
+    private void processFetch(MailClient.FetchResult fetch, AccountConfig account,
+                              Set<String> knownIds, MailClient.FolderType type,
+                              SyncResult sync, boolean preserveSeen) {
         if (fetch == null || !fetch.found) {
-            return counts;
+            return;
         }
+        String accountKey = account.getEmail().trim().toLowerCase(Locale.ROOT);
+        long previousValidity = mailDao.getFolderUidValidity(accountKey, fetch.folderName);
+        if (previousValidity > 0 && fetch.uidValidity > 0
+                && previousValidity != fetch.uidValidity) {
+            // UIDs from the previous epoch point at different messages now.
+            // Message-ID-keyed rows keep their content and get fresh UIDs from
+            // the states below; rows outside the window remain uid=-1.
+            mailDao.invalidateFolderUids(accountKey, fetch.folderName);
+        }
+        if (fetch.uidValidity > 0) {
+            mailDao.saveFolderUidValidity(accountKey, fetch.folderName, fetch.uidValidity);
+        }
+
+        boolean sentFetch = type == MailClient.FolderType.SENT;
+        boolean inboxFetch = type == MailClient.FolderType.INBOX;
+
         for (MailClient.MailState state : fetch.states) {
+            if (state.id == null || state.id.isEmpty()) {
+                continue;
+            }
+            if (mailDao.isTombstoned(state.id)) {
+                knownIds.add(state.id);
+                continue;
+            }
             MailModel existing = mailDao.findById(state.id);
             if (existing == null) {
                 continue;
             }
-            boolean folderMatches = existing.getFolder().equals(fetch.folderName);
             boolean localSentPlaceholder = existing.isOutgoing()
-                    && "SENT".equals(existing.getFolder()) && existing.getUid() < 0;
-            boolean inboxCase = "INBOX".equalsIgnoreCase(fetch.folderName)
-                    && "INBOX".equalsIgnoreCase(existing.getFolder());
-            if (!folderMatches && !localSentPlaceholder && !inboxCase) {
-                // Same Message-ID exists in another folder copy; leave that copy alone.
+                    && existing.getUid() < 0 && "SENT".equals(existing.getFolder());
+            boolean folderMatches = existing.getFolder().equals(fetch.folderName);
+            boolean adoptable = folderMatches || (localSentPlaceholder && sentFetch);
+            if (!adoptable) {
+                // Same Message-ID exists in another folder copy; leave it alone.
                 continue;
             }
             boolean changed = false;
@@ -252,11 +355,20 @@ public class MailRepository {
                 existing.setUid(state.uid);
                 changed = true;
             }
+            if (existing.getUidValidity() != fetch.uidValidity) {
+                existing.setUidValidity(fetch.uidValidity);
+                changed = true;
+            }
             if (!folderMatches) {
                 existing.setFolder(fetch.folderName);
                 changed = true;
             }
-            if (!existing.isOutgoing() && existing.isSeen() != state.seen) {
+            if (!existing.isServerSaved()) {
+                existing.setServerSaved(true);
+                changed = true;
+            }
+            if (!existing.isOutgoing() && !preserveSeen
+                    && existing.isSeen() != state.seen) {
                 existing.setSeen(state.seen);
                 changed = true;
             }
@@ -264,20 +376,45 @@ public class MailRepository {
                 mailDao.save(existing);
             }
         }
+
         for (MailModel fresh : fetch.fresh) {
+            if (fresh.getId().isEmpty()) {
+                continue;
+            }
+            if (mailDao.isTombstoned(fresh.getId())) {
+                // A locally deleted server copy must not resurrect. Remember it
+                // for the rest of this sync so it is not fetched repeatedly.
+                knownIds.add(fresh.getId());
+                continue;
+            }
+            MailModel existing = mailDao.findById(fresh.getId());
+            if (existing != null) {
+                boolean localSentPlaceholder = existing.isOutgoing()
+                        && existing.getUid() < 0 && "SENT".equals(existing.getFolder());
+                if (localSentPlaceholder && sentFetch) {
+                    existing.setUid(fresh.getUid());
+                    existing.setUidValidity(fetch.uidValidity);
+                    existing.setFolder(fetch.folderName);
+                    existing.setServerSaved(true);
+                    mailDao.save(existing);
+                }
+                knownIds.add(fresh.getId());
+                continue;
+            }
             fresh.setAccount(account.getEmail());
             fresh.setFolder(fetch.folderName);
+            fresh.setServerSaved(true);
             mailDao.save(fresh);
             knownIds.add(fresh.getId());
             upsertContactFor(fresh, account.getEmail());
-            if (!fresh.isOutgoing()) {
-                counts[0]++;
+            if (inboxFetch && !fresh.isOutgoing()) {
+                sync.newInbox++;
                 if (!fresh.isSeen()) {
-                    counts[1]++;
+                    sync.newUnread++;
+                    sync.newestUnreadNewMailId = fresh.getId();
                 }
             }
         }
-        return counts;
     }
 
     private void upsertContactFor(MailModel mail, String selfEmail) {
@@ -310,10 +447,13 @@ public class MailRepository {
         try {
             MailClient.SentMessage sent = MailClient.send(account, mail);
             MailModel stored = buildSentModel(account, mail, sent);
-            mailDao.save(stored);
-            upsertContactFor(stored, account.getEmail());
+            synchronized (dataLock) {
+                mailDao.save(stored);
+                upsertContactFor(stored, account.getEmail());
+            }
             result.success = true;
             result.mailId = stored.getId();
+            result.serverSaved = sent.serverSaved;
         } catch (Exception e) {
             result.code = MailClient.classifyError(e);
             result.detail = safeMessage(e);
@@ -343,8 +483,12 @@ public class MailRepository {
         model.setId(sent.messageId);
         model.setMessageId(sent.messageId);
         model.setAccount(self);
-        model.setFolder("SENT");
-        model.setUid(-1);
+        boolean savedOnServer = sent.serverSaved;
+        model.setFolder(savedOnServer && !sent.folderName.isEmpty()
+                ? sent.folderName : "SENT");
+        model.setUid(savedOnServer ? sent.uid : -1);
+        model.setUidValidity(savedOnServer ? sent.uidValidity : 0);
+        model.setServerSaved(savedOnServer);
         model.setFromWho(self);
         model.setToWho(to);
         model.setCcWho(cc);
@@ -467,21 +611,29 @@ public class MailRepository {
      * (locally now, on the server in the background).
      */
     public void markThreadSeen(String peerEmail) {
-        List<MailModel> mails = mailDao.listByPeer(peerEmail);
-        if (mails.isEmpty()) {
-            return;
-        }
-        AccountConfig account = accountStore.getAccount();
+        AccountConfig account;
         List<MailModel> toSync = new ArrayList<>();
-        for (MailModel mail : mails) {
-            if (mail.isOutgoing() || mail.isSeen()) {
-                continue;
+        synchronized (dataLock) {
+            List<MailModel> mails = mailDao.listByPeer(peerEmail);
+            if (mails.isEmpty()) {
+                return;
             }
-            mail.setSeen(true);
-            mailDao.save(mail);
-            if (mail.getUid() >= 0) {
-                toSync.add(mail);
+            boolean changed = false;
+            for (MailModel mail : mails) {
+                if (mail.isOutgoing() || mail.isSeen()) {
+                    continue;
+                }
+                mail.setSeen(true);
+                mailDao.save(mail);
+                changed = true;
+                if (mail.getUid() >= 0) {
+                    toSync.add(mail);
+                }
             }
+            if (changed) {
+                seenVersion++;
+            }
+            account = accountStore.getAccount();
         }
         if (toSync.isEmpty() || account == null || account.getPassword().isEmpty()) {
             return;
@@ -490,9 +642,10 @@ public class MailRepository {
         executor.execute(() -> {
             for (MailModel mail : toSync) {
                 try {
-                    MailClient.setSeen(finalAccount, mail.getFolder(), mail.getUid(), true);
+                    MailClient.setSeen(finalAccount, mail.getFolder(), mail.getUid(), true,
+                            mail.getUidValidity());
                 } catch (Exception ignored) {
-                    // Next sync reconciles from the server.
+                    // Stale UIDs and offline failures reconcile on next sync.
                 }
             }
         });
@@ -503,28 +656,37 @@ public class MailRepository {
      * flag update in the background. Outgoing/local-only messages are ignored.
      */
     public void markSeen(String mailId, boolean seen) {
-        MailModel mail = mailDao.findById(mailId);
-        if (mail == null || mail.isOutgoing()) {
-            return;
+        AccountConfig account;
+        String folder;
+        long uid;
+        long uidValidity;
+        synchronized (dataLock) {
+            MailModel mail = mailDao.findById(mailId);
+            if (mail == null || mail.isOutgoing()) {
+                return;
+            }
+            if (mail.isSeen() != seen) {
+                mail.setSeen(seen);
+                mailDao.save(mail);
+                seenVersion++;
+            }
+            if (mail.getUid() < 0) {
+                return;
+            }
+            account = accountStore.getAccount();
+            folder = mail.getFolder();
+            uid = mail.getUid();
+            uidValidity = mail.getUidValidity();
         }
-        if (mail.isSeen() != seen) {
-            mail.setSeen(seen);
-            mailDao.save(mail);
-        }
-        if (mail.getUid() < 0) {
-            return;
-        }
-        AccountConfig account = accountStore.getAccount();
         if (account == null || account.getPassword().isEmpty()) {
             return;
         }
-        final String folder = mail.getFolder();
-        final long uid = mail.getUid();
+        final AccountConfig finalAccount = account;
         executor.execute(() -> {
             try {
-                MailClient.setSeen(account, folder, uid, seen);
+                MailClient.setSeen(finalAccount, folder, uid, seen, uidValidity);
             } catch (Exception ignored) {
-                // A later sync will reconcile the flag from the server.
+                // A later sync reconciles the flag from the server.
             }
         });
     }
@@ -540,20 +702,37 @@ public class MailRepository {
             result.success = true;
             return result;
         }
+        AccountConfig account = accountStore.getAccount();
         if (mail.getUid() >= 0) {
-            AccountConfig account = accountStore.getAccount();
             if (account != null && !account.getPassword().isEmpty()) {
                 try {
-                    MailClient.deleteMessage(account, mail.getFolder(), mail.getUid());
+                    MailClient.deleteMessage(account, mail.getFolder(), mail.getUid(),
+                            mail.getUidValidity());
                 } catch (Exception e) {
                     result.code = MailClient.classifyError(e);
                     result.detail = safeMessage(e);
                     return result;
                 }
             }
+        } else if (mail.isOutgoing() && account != null && !account.getPassword().isEmpty()) {
+            // A local-only outgoing copy may still exist in the server Sent
+            // folder (providers that auto-save SMTP submissions). Best effort:
+            // the tombstone below covers anything that appears later.
+            try {
+                MailClient.deleteFromSentByMessageId(account, mail.getMessageId());
+            } catch (Exception ignored) {
+            }
         }
-        mailDao.delete(mailId);
-        deleteRecursively(attachmentDir(mailId));
+        synchronized (dataLock) {
+            boolean accountAvailable = account != null && !account.getPassword().isEmpty();
+            if (mail.getUid() < 0 || !accountAvailable) {
+                // No server UID to expunge. Remember the Message-ID so a later
+                // sync cannot resurrect a just-deleted local/server copy.
+                mailDao.addTombstone(mailId);
+            }
+            mailDao.delete(mailId);
+            deleteRecursively(attachmentDir(mailId));
+        }
         result.success = true;
         return result;
     }
@@ -607,7 +786,7 @@ public class MailRepository {
         }
         try {
             OutgoingMail.Attachment attachment = MailClient.fetchAttachment(account,
-                    mail.getFolder(), mail.getUid(), index);
+                    mail.getFolder(), mail.getUid(), index, mail.getUidValidity());
             if (attachment == null || attachment.data == null) {
                 result.code = ERR_CONFIG;
                 result.detail = "Attachment no longer exists on the server";

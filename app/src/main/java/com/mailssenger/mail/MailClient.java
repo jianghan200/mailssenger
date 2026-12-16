@@ -2,15 +2,18 @@ package com.mailssenger.mail;
 
 import com.mailssenger.model.MailModel;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.net.ConnectException;
 import java.net.NoRouteToHostException;
 import java.net.SocketException;
 import java.net.SocketTimeoutException;
 import java.net.UnknownHostException;
+import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
+import java.util.Locale;
 import java.util.Properties;
 import java.util.Set;
 import java.util.UUID;
@@ -33,8 +36,10 @@ import javax.mail.internet.MimeBodyPart;
 import javax.mail.internet.MimeMessage;
 import javax.mail.internet.MimeMultipart;
 import javax.mail.internet.MimeUtility;
+import javax.mail.search.HeaderTerm;
 import javax.mail.util.ByteArrayDataSource;
 
+import com.sun.mail.imap.AppendUID;
 import com.sun.mail.imap.IMAPFolder;
 
 /**
@@ -75,6 +80,8 @@ public class MailClient {
     public static class FetchResult {
         public String folderName = "";
         public boolean found = true;
+        /** Current IMAP UIDVALIDITY epoch of the folder; 0 when unknown. */
+        public long uidValidity = 0;
         public final List<MailState> states = new ArrayList<>();
         public final List<MailModel> fresh = new ArrayList<>();
     }
@@ -82,6 +89,20 @@ public class MailClient {
     public static class SentMessage {
         public String messageId;
         public long time;
+        /** True once the message is confirmed in the server Sent folder. */
+        public boolean serverSaved = false;
+        public String folderName = "";
+        public long uid = -1;
+        public long uidValidity = 0;
+        /** Non-fatal reason the server copy could not be saved. */
+        public String saveError = "";
+    }
+
+    /** The message's cached UID belongs to an older UIDVALIDITY epoch. */
+    public static class StaleFolderException extends MessagingException {
+        public StaleFolderException(String message) {
+            super(message);
+        }
     }
 
     // ---------------------------------------------------------------------
@@ -169,6 +190,7 @@ public class MailClient {
                 throw new MessagingException("Mail folder not found: " + folderName);
             }
             folder.open(Folder.READ_ONLY);
+            result.uidValidity = uidValidityOf(folder);
             int total = folder.getMessageCount();
             if (total <= 0) {
                 return result;
@@ -193,7 +215,8 @@ public class MailClient {
             for (Message message : messages) {
                 long uid = uidFolder.getUID(message);
                 String rawMessageId = MailParser.normalizeMessageId(safeMessageId(message));
-                String id = rawMessageId.isEmpty() ? syntheticId(folderName, uid) : rawMessageId;
+                String id = rawMessageId.isEmpty()
+                        ? syntheticId(folderName, message, uid) : rawMessageId;
 
                 boolean seen = isSeen(message);
                 MailState state = new MailState();
@@ -205,7 +228,8 @@ public class MailClient {
                 if (knownIds != null && knownIds.contains(id)) {
                     continue;
                 }
-                MailModel model = parseFull(message, config, type, folderName, uid, id, rawMessageId, seen);
+                MailModel model = parseFull(message, config, type, folderName, uid,
+                        result.uidValidity, id, rawMessageId, seen);
                 result.fresh.add(model);
             }
             return result;
@@ -215,9 +239,10 @@ public class MailClient {
     }
 
     private static MailModel parseFull(Message message, AccountConfig config, FolderType type,
-                                       String folderName, long uid, String id,
+                                       String folderName, long uid, long uidValidity, String id,
                                        String rawMessageId, boolean seen) throws Exception {
         Address[] from = safeFrom(message);
+        Address[] replyTo = safeReplyTo(message);
         Address[] to = safeRecipients(message, Message.RecipientType.TO);
         Address[] cc = safeRecipients(message, Message.RecipientType.CC);
         Address[] bcc = safeRecipients(message, Message.RecipientType.BCC);
@@ -263,8 +288,11 @@ public class MailClient {
         model.setAccount(own);
         model.setFolder(folderName);
         model.setUid(uid);
+        model.setUidValidity(uidValidity);
+        model.setServerSaved(true);
         model.setMessageId(rawMessageId);
         model.setFromWho(firstNonEmpty(MailParser.displayAddresses(from), own));
+        model.setReplyTo(MailParser.displayAddresses(replyTo));
         model.setToWho(MailParser.displayAddresses(to));
         model.setCcWho(MailParser.displayAddresses(cc));
         model.setBccWho(MailParser.displayAddresses(bcc));
@@ -295,6 +323,16 @@ public class MailClient {
 
     public static void setSeen(AccountConfig config, String folderName, long uid, boolean seen)
             throws Exception {
+        setSeen(config, folderName, uid, seen, 0L);
+    }
+
+    /**
+     * Sets the \Seen flag only if the folder still has the expected
+     * UIDVALIDITY; {@code expectedUidValidity <= 0} skips the check for legacy
+     * rows whose epoch predates UIDVALIDITY tracking.
+     */
+    public static void setSeen(AccountConfig config, String folderName, long uid, boolean seen,
+                               long expectedUidValidity) throws Exception {
         Store store = null;
         Folder folder = null;
         try {
@@ -304,6 +342,7 @@ public class MailClient {
                 throw new MessagingException("Folder not found: " + folderName);
             }
             folder.open(Folder.READ_WRITE);
+            checkUidValidity(folder, folderName, expectedUidValidity);
             Message message = ((UIDFolder) folder).getMessageByUID(uid);
             if (message == null) {
                 throw new MessagingException("Message is no longer on the server");
@@ -316,6 +355,11 @@ public class MailClient {
 
     public static void deleteMessage(AccountConfig config, String folderName, long uid)
             throws Exception {
+        deleteMessage(config, folderName, uid, 0L);
+    }
+
+    public static void deleteMessage(AccountConfig config, String folderName, long uid,
+                                     long expectedUidValidity) throws Exception {
         Store store = null;
         Folder folder = null;
         boolean expunge = false;
@@ -326,6 +370,7 @@ public class MailClient {
                 throw new MessagingException("Folder not found: " + folderName);
             }
             folder.open(Folder.READ_WRITE);
+            checkUidValidity(folder, folderName, expectedUidValidity);
             Message message = ((UIDFolder) folder).getMessageByUID(uid);
             if (message == null) {
                 return;
@@ -352,11 +397,64 @@ public class MailClient {
     }
 
     /**
+     * Best-effort deletion of a Sent copy identified only by Message-ID. Used
+     * when a locally stored outgoing message has no UID yet (for example the
+     * server auto-saved the submission but the app has not synced Sent).
+     * Returns true when a matching copy was found, deleted and expunged.
+     */
+    public static boolean deleteFromSentByMessageId(AccountConfig config, String messageId)
+            throws Exception {
+        if (messageId == null || messageId.trim().isEmpty()) {
+            return false;
+        }
+        Store store = null;
+        Folder folder = null;
+        boolean expunge = false;
+        try {
+            store = connectImap(config);
+            folder = findSentFolder(store);
+            if (folder == null) {
+                return false;
+            }
+            folder.open(Folder.READ_WRITE);
+            Message match = findByMessageId(folder, MailParser.normalizeMessageId(messageId));
+            if (match == null) {
+                return false;
+            }
+            match.setFlag(Flags.Flag.DELETED, true);
+            // Closing a READ_WRITE folder expunges DELETED messages.
+            expunge = true;
+            return true;
+        } finally {
+            if (folder != null) {
+                try {
+                    if (folder.isOpen()) {
+                        folder.close(expunge);
+                    }
+                } catch (Exception ignored) {
+                }
+            }
+            if (store != null) {
+                try {
+                    store.close();
+                } catch (Exception ignored) {
+                }
+            }
+        }
+    }
+
+    /**
      * Downloads one attachment by its traversal index. Returns null when the
      * message or attachment no longer exists.
      */
     public static OutgoingMail.Attachment fetchAttachment(AccountConfig config, String folderName,
                                                           long uid, int index) throws Exception {
+        return fetchAttachment(config, folderName, uid, index, 0L);
+    }
+
+    public static OutgoingMail.Attachment fetchAttachment(AccountConfig config, String folderName,
+                                                          long uid, int index,
+                                                          long expectedUidValidity) throws Exception {
         Store store = null;
         Folder folder = null;
         try {
@@ -366,6 +464,7 @@ public class MailClient {
                 throw new MessagingException("Folder not found: " + folderName);
             }
             folder.open(Folder.READ_ONLY);
+            checkUidValidity(folder, folderName, expectedUidValidity);
             Message message = ((UIDFolder) folder).getMessageByUID(uid);
             if (message == null) {
                 return null;
@@ -427,7 +526,9 @@ public class MailClient {
         // Set threading headers after saveChanges so JavaMail does not replace
         // or drop them. Message-ID is generated locally so the sent copy can be
         // matched to the copy that appears later in the server's Sent folder.
-        String messageId = "<" + UUID.randomUUID().toString() + "@mailssenger.local>";
+        String messageId = mail.messageId != null && !mail.messageId.trim().isEmpty()
+                ? MailParser.normalizeMessageId(mail.messageId)
+                : "<" + UUID.randomUUID().toString() + "@mailssenger.local>";
         message.setHeader("Message-ID", messageId);
         if (mail.inReplyTo != null && !mail.inReplyTo.trim().isEmpty()) {
             message.setHeader("In-Reply-To", mail.inReplyTo.trim());
@@ -465,7 +566,133 @@ public class MailClient {
         SentMessage sent = new SentMessage();
         sent.messageId = messageId;
         sent.time = now.getTime();
+        // SMTP delivery already succeeded. Saving a copy to Sent is best
+        // effort; failure must not turn a sent mail into an apparent failure.
+        try {
+            SentCopy copy = saveSentCopy(config, message, messageId);
+            sent.serverSaved = copy.saved;
+            sent.folderName = copy.folderName;
+            sent.uid = copy.uid;
+            sent.uidValidity = copy.uidValidity;
+            sent.saveError = copy.error;
+        } catch (Exception e) {
+            sent.saveError = safeMessage(e);
+        }
         return sent;
+    }
+
+    private static final class SentCopy {
+        boolean saved;
+        String folderName = "";
+        long uid = -1;
+        long uidValidity = 0;
+        String error = "";
+    }
+
+    /**
+     * Ensures the outgoing message exists in the server Sent folder. Some
+     * providers (Gmail, etc.) save SMTP submissions automatically; search by
+     * Message-ID first so those accounts do not get duplicate Sent copies.
+     * Servers without a Sent folder are reported as not saved, not as failed.
+     */
+    private static SentCopy saveSentCopy(AccountConfig config, MimeMessage message,
+                                         String messageId) throws Exception {
+        SentCopy copy = new SentCopy();
+        Store store = null;
+        Folder folder = null;
+        try {
+            store = connectImap(config);
+            folder = findSentFolder(store);
+            if (folder == null) {
+                copy.error = "No Sent folder found on the server";
+                return copy;
+            }
+            copy.folderName = folder.getFullName();
+            folder.open(Folder.READ_WRITE);
+            copy.uidValidity = uidValidityOf(folder);
+            UIDFolder uidFolder = (UIDFolder) folder;
+            Message existing = findByMessageId(folder, messageId);
+            if (existing != null) {
+                copy.uid = uidFolder.getUID(existing);
+                if (copy.uid > 0) {
+                    try {
+                        existing.setFlag(Flags.Flag.SEEN, true);
+                    } catch (Exception ignored) {
+                    }
+                    copy.saved = true;
+                    return copy;
+                }
+            }
+            message.setFlag(Flags.Flag.SEEN, true);
+            if (folder instanceof IMAPFolder) {
+                AppendUID[] appended = ((IMAPFolder) folder)
+                        .appendUIDMessages(new Message[]{message});
+                if (appended != null && appended.length > 0 && appended[0] != null) {
+                    if (appended[0].uidvalidity > 0) {
+                        copy.uidValidity = appended[0].uidvalidity;
+                    }
+                    copy.uid = appended[0].uid;
+                }
+            } else {
+                folder.appendMessages(new Message[]{message});
+            }
+            if (copy.uid <= 0) {
+                Message appendedMessage = findByMessageId(folder, messageId);
+                if (appendedMessage != null) {
+                    copy.uid = uidFolder.getUID(appendedMessage);
+                }
+            }
+            copy.saved = true;
+            return copy;
+        } catch (Exception e) {
+            copy.saved = false;
+            copy.error = safeMessage(e);
+            return copy;
+        } finally {
+            closeQuietly(folder, store);
+        }
+    }
+
+    private static Message findByMessageId(Folder folder, String messageId) {
+        try {
+            Message[] matches = folder.search(new HeaderTerm("Message-ID", messageId));
+            if (matches != null) {
+                for (Message candidate : matches) {
+                    String raw = MailParser.normalizeMessageId(safeMessageId(candidate));
+                    if (messageId.equals(raw)) {
+                        return candidate;
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+            // Fall back to scanning the newest headers; some servers reject
+            // HEADER searches or return them without a useful index.
+        }
+        try {
+            int total = folder.getMessageCount();
+            int start = Math.max(1, total - 100 + 1);
+            if (total > 0) {
+                Message[] recent = folder.getMessages(start, total);
+                FetchProfile profile = new FetchProfile();
+                profile.add(FetchProfile.Item.ENVELOPE);
+                try {
+                    folder.fetch(recent, profile);
+                } catch (Exception ignored) {
+                }
+                for (Message candidate : recent) {
+                    String raw = MailParser.normalizeMessageId(safeMessageId(candidate));
+                    if (messageId.equals(raw)) {
+                        return candidate;
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return null;
+    }
+
+    private static String safeMessage(Exception e) {
+        return e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
     }
 
     // ---------------------------------------------------------------------
@@ -490,6 +717,9 @@ public class MailClient {
         props.setProperty(prefix + "connectiontimeout", String.valueOf(CONNECT_TIMEOUT_MS));
         props.setProperty(prefix + "timeout", String.valueOf(READ_TIMEOUT_MS));
         props.setProperty(prefix + "writetimeout", String.valueOf(READ_TIMEOUT_MS));
+        // Never mark messages \Seen merely by reading them through IMAP; the
+        // app toggles that flag explicitly when the user opens a conversation.
+        props.setProperty(prefix + "peek", "true");
         if (config.getImapSecurity() == AccountConfig.Security.SSL) {
             props.setProperty("mail.imaps.ssl.enable", "true");
             props.setProperty("mail.imaps.ssl.checkserveridentity", "true");
@@ -583,8 +813,63 @@ public class MailClient {
         return null;
     }
 
-    private static String syntheticId(String folderName, long uid) {
-        return "noid:" + folderName + ":" + uid + "@mailssenger.local";
+    /**
+     * Stable fallback id for messages without a Message-ID header. It must not
+     * depend on UID/UIDVALIDITY, otherwise a mailbox rebuild would duplicate
+     * every such message. Deliberately excludes the body so it can be computed
+     * from envelope/header data only.
+     */
+    private static String syntheticId(String folderName, Message message, long uid) {
+        StringBuilder seed = new StringBuilder(folderName).append('|');
+        appendRawHeader(seed, message, "From");
+        appendRawHeader(seed, message, "To");
+        appendRawHeader(seed, message, "Cc");
+        appendRawHeader(seed, message, "Subject");
+        appendRawHeader(seed, message, "Date");
+        appendRawHeader(seed, message, "In-Reply-To");
+        appendRawHeader(seed, message, "References");
+        try {
+            seed.append('|').append(message.getSize());
+        } catch (Exception ignored) {
+            seed.append("|?");
+        }
+        String hash;
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            byte[] bytes = digest.digest(seed.toString().getBytes("UTF-8"));
+            StringBuilder hex = new StringBuilder();
+            for (int i = 0; i < 16; i++) {
+                hex.append(String.format(Locale.ROOT, "%02x", bytes[i]));
+            }
+            hash = hex.toString();
+        } catch (Exception e) {
+            hash = Integer.toHexString(seed.toString().hashCode()) + "-" + uid;
+        }
+        return "noid:" + folderName + ":" + hash + "@mailssenger.local";
+    }
+
+    private static void appendRawHeader(StringBuilder builder, Message message, String name) {
+        builder.append('|').append(singleHeader(message, name));
+    }
+
+    private static long uidValidityOf(Folder folder) {
+        try {
+            return ((UIDFolder) folder).getUIDValidity();
+        } catch (Exception e) {
+            return 0L;
+        }
+    }
+
+    private static void checkUidValidity(Folder folder, String folderName,
+                                         long expectedUidValidity) throws MessagingException {
+        if (expectedUidValidity <= 0) {
+            return;
+        }
+        long current = uidValidityOf(folder);
+        if (current > 0 && current != expectedUidValidity) {
+            throw new StaleFolderException("UIDVALIDITY changed for " + folderName
+                    + ": expected " + expectedUidValidity + " but server reports " + current);
+        }
     }
 
     private static boolean isSeen(Message message) {
@@ -619,6 +904,15 @@ public class MailClient {
         try {
             Address[] from = message.getFrom();
             return from == null ? new Address[0] : from;
+        } catch (Exception e) {
+            return new Address[0];
+        }
+    }
+
+    private static Address[] safeReplyTo(Message message) {
+        try {
+            Address[] replyTo = message.getReplyTo();
+            return replyTo == null ? new Address[0] : replyTo;
         } catch (Exception e) {
             return new Address[0];
         }
@@ -694,6 +988,9 @@ public class MailClient {
             root = root.getCause();
         }
         Throwable cause = root == null ? error : root;
+        if (cause instanceof StaleFolderException) {
+            return "stale";
+        }
         if (cause instanceof AuthenticationFailedException) {
             return "auth";
         }

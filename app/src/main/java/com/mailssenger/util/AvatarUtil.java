@@ -28,7 +28,7 @@ public final class AvatarUtil {
         String normalized = email.trim().toLowerCase(Locale.ROOT);
         int hash = 7;
         for (int i = 0; i < normalized.length(); i++) {
-            hash = hash * 31 + normalized.charAt(i);
+            hash = hash * 131 + normalized.charAt(i);
         }
         return HEADS[Math.floorMod(hash, HEADS.length)];
     }

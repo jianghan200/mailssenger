@@ -27,8 +27,10 @@ public final class TimeUtil {
         if (isYesterday(now, then)) {
             return context.getString(R.string.time_yesterday);
         }
-        String pattern = now.get(Calendar.YEAR) == then.get(Calendar.YEAR) ? "MMM d" : "yyyy-MM-dd";
-        return new SimpleDateFormat(pattern, Locale.getDefault()).format(new Date(time));
+        if (now.get(Calendar.YEAR) == then.get(Calendar.YEAR)) {
+            return formatSkeleton("MMMd", time);
+        }
+        return new SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(new Date(time));
     }
 
     /** Timestamp shown in a chat bubble. */
@@ -43,9 +45,11 @@ public final class TimeUtil {
         if (isYesterday(now, then)) {
             return context.getString(R.string.time_yesterday) + " " + clock;
         }
-        String pattern = now.get(Calendar.YEAR) == then.get(Calendar.YEAR)
-                ? "MMM d HH:mm" : "yyyy-MM-dd HH:mm";
-        return new SimpleDateFormat(pattern, Locale.getDefault()).format(new Date(time));
+        if (now.get(Calendar.YEAR) == then.get(Calendar.YEAR)) {
+            String date = formatSkeleton("MMMd", time);
+            return date + " " + clock;
+        }
+        return new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(new Date(time));
     }
 
     /** Full date + time used in the mail detail header. */
@@ -57,8 +61,14 @@ public final class TimeUtil {
 
     /** Date used in quoted "On ... wrote:" reply intros and forwarded headers. */
     public static String quoteDate(long time) {
-        return new SimpleDateFormat("EEE, d MMM yyyy HH:mm", Locale.getDefault())
-                .format(new Date(time));
+        return formatSkeleton("EEE d MMM y Hm", time);
+    }
+
+    /** Uses the platform's best locale-aware pattern for a skeleton. */
+    private static String formatSkeleton(String skeleton, long time) {
+        Locale locale = Locale.getDefault();
+        String pattern = android.text.format.DateFormat.getBestDateTimePattern(locale, skeleton);
+        return new SimpleDateFormat(pattern, locale).format(new Date(time));
     }
 
     private static boolean sameDay(Calendar a, Calendar b) {

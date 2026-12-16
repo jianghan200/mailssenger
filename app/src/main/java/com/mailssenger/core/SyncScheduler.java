@@ -40,7 +40,7 @@ public final class SyncScheduler {
                 .setInitialDelay(INTERVAL_MINUTES, TimeUnit.MINUTES)
                 .build();
         WorkManager.getInstance(app).enqueueUniquePeriodicWork(
-                WORK_NAME, ExistingPeriodicWorkPolicy.UPDATE, request);
+                WORK_NAME, ExistingPeriodicWorkPolicy.KEEP, request);
     }
 
     public static void cancel(Context context) {
