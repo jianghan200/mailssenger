@@ -62,6 +62,7 @@ Mailssenger 原本是一个 2013–2014 年的 Eclipse/ADT 学生项目：想用
 - JDK 17（本机：`/Users/Han/Library/Java/JavaVirtualMachines/corretto-17.0.13/Contents/Home`）
 - Android SDK：`/Users/Han/Library/Android/sdk`，已安装 `platforms;android-36` 与 `build-tools;36.0.0`
 - Gradle Wrapper 8.13（仓库自带，无需全局 Gradle）
+- 本机环境、模拟器修复、旧项目迁移的踩坑记录：[docs/REVIVING_OLD_ANDROID.md](docs/REVIVING_OLD_ANDROID.md)
 
 `local.properties` 不进版本库，按本机 SDK 路径创建：
 
@@ -113,7 +114,7 @@ java -Dgreenmail.setup.test.smtp -Dgreenmail.setup.test.imap \
 - 邮箱：`alice@example.com`，密码：`secret`
 - 高级设置：IMAP 服务器 `10.0.2.2`、端口 `3143`、安全 `None`；SMTP 服务器 `10.0.2.2`、端口 `3025`、安全 `None`
 
-GreenMail 只有 `INBOX`，没有 `Sent` 文件夹；在 App 内发送的邮件会保存在本地已发送中。具体验证记录见 [docs/VERIFICATION.md](docs/VERIFICATION.md)。
+GreenMail 默认只有 `INBOX`；不创建 `Sent` 时，发送的邮件会保存在本机并标记“仅保存在本机”。要验证服务器 Sent APPEND，先在 GreenMail 中创建 `Sent` 文件夹（步骤见 [docs/REVIVING_OLD_ANDROID.md](docs/REVIVING_OLD_ANDROID.md)，验证证据见 [docs/VERIFICATION.md](docs/VERIFICATION.md)）。
 
 ## 与原项目的关系
 
@@ -164,7 +165,8 @@ app/
                    MailClientIntegrationTest, MailDaoRobolectricTest,
                    MailRepositoryRobolectricTest
 docs/              LEGACY_ANALYSIS.md, ARCHITECTURE.md, VERIFICATION.md,
-                   SECURITY.md, ROADMAP.md, LEGACY_README.md, LEGACY_APP_README.md
+                   SECURITY.md, ROADMAP.md, REVIVING_OLD_ANDROID.md,
+                   LEGACY_README.md, LEGACY_APP_README.md
 gradlew, gradle/   Gradle 8.13 Wrapper
 ```
 
@@ -175,6 +177,7 @@ gradlew, gradle/   Gradle 8.13 Wrapper
 - [docs/VERIFICATION.md](docs/VERIFICATION.md)：构建、单元/集成测试、模拟器端到端验证与复现步骤
 - [docs/SECURITY.md](docs/SECURITY.md)：威胁模型、凭据与缓存保护、权限与遗留凭据处理
 - [docs/ROADMAP.md](docs/ROADMAP.md)：已知限制与后续优先级
+- [docs/REVIVING_OLD_ANDROID.md](docs/REVIVING_OLD_ANDROID.md)：本机复活老 Android 项目的操作手册（环境、构建迁移、测试、模拟器、UI 自动化与踩坑清单）
 - [CHANGELOG.md](CHANGELOG.md)：版本变更记录
 - [docs/LEGACY_README.md](docs/LEGACY_README.md)、[docs/LEGACY_APP_README.md](docs/LEGACY_APP_README.md)：2013 年原始自述，原样保留
 
