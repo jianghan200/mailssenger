@@ -1,32 +1,32 @@
-*.class
-/library*/
-/android*/
+# Gradle / build outputs
+.gradle/
+build/
+/*/build/
+local.properties
+captures/
+.externalNativeBuild/
+.cxx/
 
+# IDE files
+.idea/
+*.iml
+*.ipr
+*.iws
 .classpath
 .project
-/A.UniBirham/bin/
-/A.UniBirham/gen/
-/library-afinal/bin/
-/library-afinal/gen/
-/library-SlidingMenu/bin/
-/library-SlidingMenu/gen/
-/library-aFileChooser/bin/
-/library-aFileChooser/gen/
-/android-support-v7-appcompat/bin/
-/android-support-v7-appcompat/gen/
+.settings/
 
-/A.UniBirham/bin
-/A.UniBirham/gen
-/library-afinal/bin
-/library-afinal/gen
-/library-SlidingMenu/bin
-/library-SlidingMenu/gen
-/library-aFileChooser/bin
-/library-aFileChooser/gen
-/android-support-v7-appcompat/bin
-/android-support-v7-appcompat/gen
+# macOS
+.DS_Store
 
-
-A.UniBirham/src/com/mailssenger/slidinglayer/CommonUtils.java
-
+# Logs and temporary files
+*.log
+*.hprof
+*.apk
+*.aab
+*.ap_
+*.dex
 *.class
+
+# Keep the Gradle wrapper
+!gradle/wrapper/gradle-wrapper.jar
